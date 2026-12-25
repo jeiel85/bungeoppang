@@ -63,9 +63,15 @@ def kept():
     if not m or not m[1].startswith("1;"): return None
     p = m[1].split(";"); n = [int(v) for v in p[1:12]]
     return {"day": n[1], "money": n[2], "room": n[3], "arrived": n[4], "served": n[5], "sold": n[7], "earned": n[8], "burnt": n[9], "molds": [tuple(int(v) for v in part.split(".")) for part in p[12].split(",")], "tray": p[13], "raw": m[1]}
+def home(): sh("input keyevent 3"); time.sleep(1)
+def back(): sh(f"am start -W -n {PKG}/com.jeiel85.bungeoppang.ui.MainActivity"); time.sleep(1)
+def written():
+    """What is written down now. The stall writes itself down when it goes out of sight (and when a guest pays, something is bought or a day ends), so it is sent out of sight and fetched back."""
+    home(); k = kept(); back(); return k
 def start(fresh=False):
     """Opens the stall: as it was left, or `fresh` with nothing written down at all (the debug build only). Gives the stall as it came up."""
-    sh(f"am force-stop {PKG}")
+    # (Stopped by force, an app is not told: it is sent out of sight first, so that it writes itself down as it would when left.)
+    home(); sh(f"am force-stop {PKG}")
     if fresh: subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'rm -f shared_prefs/play.xml'"], check=True)
     sh(f"am start -W -n {PKG}/com.jeiel85.bungeoppang.ui.MainActivity"); began = time.time(); s = stall()
     while not s:
@@ -85,12 +91,14 @@ def keep(until_over=True, most=420, serve=True, pour=True):
     end = time.time() + most
     while time.time() < end:
         s = stall()
-        if s is None:
-            if named("다음 날"): return True
-            continue
+        # (The end of the day lies over the stall, which can still be read behind it.)
+        if named("다음 날", s["xml"] if s else None): return True
+        if s is None: continue
         if serve:
-            for seat, wants in s["guests"].items():
-                if "건넬 수 있음" in wants: tap(find(f"손님 {seat}: ", s["xml"], starts=True), .1)
+            handed = [seat for seat, wants in s["guests"].items() if "건넬 수 있음" in wants]
+            for seat in handed: tap(find(f"손님 {seat}: ", s["xml"], starts=True), .1)
+            # After handing over, the screen is read anew: the last guest's end of the day may lie over the molds now.
+            if handed: continue
         for n, state in s["molds"].items():
             if state == "빈 틀" and not pour: continue
             if state == "빈 틀" or state.endswith("뒤집을 때") or state.endswith("꺼낼 때") or state.endswith("탐"): tap(find(f"틀 {n}: ", s["xml"], starts=True), .1)
@@ -117,13 +125,19 @@ check(lambda: bool((stall() or {"guests": {}})["guests"]), "a guest has come by 
 end = time.time() + 150
 while (stall() or {"red": 0})["red"] < 6 and time.time() < end: keep(until_over=False, serve=False)
 s = stall(); check(s["red"] == 6 and s["served"] == 0, f"six breads on the shelf, nobody served yet: {s['red']}, {s['served']}"); shot("3-full")
-end = time.time() + 40; ready = None
-while ready is None and time.time() < end: keep(until_over=False, serve=False, pour=True); ready = next((n for n, w in (stall() or {"molds": {}})["molds"].items() if w.endswith("꺼낼 때")), None)
-check(ready is not None, "another bread is done while the shelf is full"); spot = find(f"틀 {ready}: ", starts=True); tap(spot)
-check(mold(ready) is not None and mold(ready).endswith("꺼낼 때") and stall()["red"] == 6, "it stays in its mold: the shelf has no room")
-tap(find("선반 1: 팥")); check(lambda: (stall() or {}).get("red") == 5, "a touch on a bread on the shelf eats it")
-tap(spot); check(lambda: (stall() or {}).get("red") == 6, "and now the bread comes out")
-if kept(): check(len(kept()["tray"]) == 12 and kept()["served"] == 0, f"the shelf as written down: {kept()['tray']}")
+# (A bread that has only just become done is taken for this: one that was done long ago might burn before the script has finished looking at it.)
+end = time.time() + 90; ready = None; before = {}
+while ready is None and time.time() < end:
+    s = stall()
+    if s is None: continue
+    for n, w in s["molds"].items():
+        if w.endswith("꺼낼 때") and before.get(n, "").endswith("뒤집음, 굽는 중"): ready = n; break
+        if w == "빈 틀" or w.endswith("뒤집을 때") or w.endswith("탐"): tap(find(f"틀 {n}: ", s["xml"], starts=True), .1)
+    before = s["molds"]
+check(ready is not None, "another bread is done while the shelf is full"); spot = find(f"틀 {ready}: ", s["xml"], starts=True); tap(spot)
+s = stall(); check(s["molds"][ready].endswith("꺼낼 때") and s["red"] == 6, f"it stays in its mold: the shelf has no room: {s['molds'][ready]}")
+tap(find("선반 1: 팥", s["xml"])); tap(spot); check(lambda: (stall() or {}).get("red") == 6 and mold(ready) != "팥, 뒤집음, 꺼낼 때", "a touch on a bread on the shelf eats it, and now the bread comes out")
+k = written(); check(k is not None and len(k["tray"]) == 12 and k["served"] == 0, f"the shelf as written down: {k and k['tray']}")
 
 # Guests are handed their order and pay; the day is over when the last has been served.
 check(keep(), "the day can be kept to its end"); xml = screen(); shot("4-day-over")
@@ -142,11 +156,10 @@ check(lambda: (stall() or {}).get("day") == 2, "the next day begins"); s = stall
 check(s["served"] == 0 and s["due"] == 10 and s["money"] == money and s["red"] == 0 and all(w == "빈 틀" for w in s["molds"].values()), f"clean, with more guests to come and the money kept: {s['due']}, {s['money']}")
 
 # Left on the fire, a bread burns and is thrown away. Time only goes on while the stall is on the screen.
-spot = find("틀 2: ", s["xml"], starts=True); tap(spot); time.sleep(3); sh("input keyevent 3"); time.sleep(22)
-sh(f"am start -W -n {PKG}/com.jeiel85.bungeoppang.ui.MainActivity"); time.sleep(1.5)
+spot = find("틀 2: ", s["xml"], starts=True); tap(spot); time.sleep(3); home(); time.sleep(21); back()
 check(mold(2) in ("팥, 굽는 중", "팥, 뒤집을 때"), f"away for longer than a bread takes to burn, it has not burnt: {mold(2)}")
 check(until(2, "팥, 탐", 30), "left on the fire in sight, it burns"); shot("6-burnt"); tap(spot); check(lambda: mold(2) == "빈 틀", "a touch throws it away")
-if kept(): check(kept()["burnt"] == 1, "and it is counted")
+k = written(); check(k is not None and k["burnt"] == 1, f"and it is counted: {k and k['burnt']}")
 
 # Kept: closed and opened again in the middle of a day, the stall is as it was, breads in the molds and all.
 tap(find("틀 3: ", starts=True)); time.sleep(1); before = stall(); s = start()

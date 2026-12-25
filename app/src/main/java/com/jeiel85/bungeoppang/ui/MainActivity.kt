@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +80,8 @@ class MainActivity : ComponentActivity() {
     /** The stall is written down as it stands, breads in the molds and all: time only goes on while it is on the screen. */
     private fun save() = kept.edit { putString("stall", stall.log) }
     override fun onPause() { save(); super.onPause() }
+    /** (Under a see-through window the stall is paused but still drawn, and time still goes: what happened since is written down when it goes out of sight.) */
+    override fun onStop() { save(); super.onStop() }
     override fun onDestroy() { sound.release(); super.onDestroy() }
 }
 
@@ -103,9 +106,9 @@ fun Table(stall: Stall, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, s
     var beat by remember { mutableIntStateOf(0) }
     beat
     /** The filling that is poured next. */
-    var kind by remember { mutableIntStateOf(RED) }
+    var kind by rememberSaveable { mutableIntStateOf(RED) }
     if (!stall.pours(kind)) kind = RED
-    var sheet by remember { mutableStateOf(open) }
+    var sheet by rememberSaveable { mutableStateOf(open) }
     /** The time of the frame being drawn, and when things last happened that are shown for a moment: a mold turned or touched too early, a guest who could not be served, the shelf found full, a guest paying. */
     var now by remember { mutableLongStateOf(0L) }
     val turned = remember { LongArray(MOLDS + MOLD_COSTS.size) }; val early = remember { LongArray(MOLDS + MOLD_COSTS.size) }; val refused = remember { LongArray(SEATS) }
@@ -139,6 +142,8 @@ fun Table(stall: Stall, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, s
     val art = Art(ImageBitmap.imageResource(R.drawable.bread), ImageBitmap.imageResource(R.drawable.mold), ImageBitmap.imageResource(R.drawable.bag),
         listOf(ImageBitmap.imageResource(R.drawable.guest_1), ImageBitmap.imageResource(R.drawable.guest_2), ImageBitmap.imageResource(R.drawable.guest_3)))
     val d = LocalDensity.current.density
+    /** The size of the letters in a guest's bubble: they grow with the phone's letter size only so far, so that the count at the end is never cut off in a seat's width. */
+    val order = with(LocalDensity.current) { (14 * fontScale.coerceAtMost(1.3f)).dp.toSp() }
     val roof = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     Box(Modifier.fillMaxSize().background(NIGHT)) {
         Canvas(Modifier.fillMaxWidth().height(roof + 30.dp)) { awning(d) }
@@ -149,9 +154,11 @@ fun Table(stall: Stall, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, s
 
             val top: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth().padding(top = 30.dp, start = 16.dp, end = 6.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${stall.day}일째", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = PALE)
-                    Text("손님 ${stall.served}/${guestsOn(stall.day)}", Modifier.padding(start = 10.dp), fontSize = 14.sp, color = PALE.copy(alpha = .75f), maxLines = 1)
-                    Spacer(Modifier.weight(1f))
+                    // (The words give way before the buttons do: in a narrow window or with large letters they are cut short.)
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${stall.day}일째", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = PALE, maxLines = 1)
+                        Text("손님 ${stall.served}/${guestsOn(stall.day)}", Modifier.padding(start = 10.dp), fontSize = 14.sp, color = PALE.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     Text(won(stall.coins), Modifier.padding(end = 4.dp).semantics { contentDescription = "가진 돈 ${won(stall.coins)}" }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = FILLINGS[CREAM], maxLines = 1)
                     Act(Icons.AutoMirrored.Outlined.HelpOutline, "놀이 방법") { sheet = "rules" }
                     Act(if (soundOn) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff, if (soundOn) "소리 끄기" else "소리 켜기", setSound)
@@ -171,7 +178,7 @@ fun Table(stall: Stall, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, s
                                         Column(Modifier.clip(RoundedCornerShape(10.dp)).background(PALE).border(2.dp, if (can) GOOD else PALE, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {
                                             for (k in KINDS.indices) if (g.wants[k] > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Box(Modifier.size(9.dp).background(FILLINGS[k], CircleShape).border(1.dp, PANEL.copy(alpha = .5f), CircleShape))
-                                                Text("${KINDS[k]} ${g.wants[k]}", Modifier.padding(start = 5.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PANEL, maxLines = 1)
+                                                Text("${KINDS[k]} ${g.wants[k]}", Modifier.padding(start = 5.dp), fontSize = order, fontWeight = FontWeight.SemiBold, color = PANEL, maxLines = 1)
                                             }
                                         }
                                         Canvas(Modifier.size(width = 14.dp, height = 6.dp)) { tail(PALE) }
@@ -179,7 +186,7 @@ fun Table(stall: Stall, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, s
                                     Image(art.guests[g.who], null, Modifier.weight(1f).fillMaxWidth().padding(top = 2.dp), alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit)
                                 }
                                 // A guest who has just paid: the bag they leave with, and what they paid, rising and fading.
-                                pays.firstOrNull { it.first == seat }?.let { (_, pay, at) ->
+                                pays.lastOrNull { it.first == seat }?.let { (_, pay, at) ->
                                     Column(Modifier.align(Alignment.Center).graphicsLayer { val age = ((now - at) / 1e9f).coerceIn(0f, 1.4f); translationY = -age * 26f * d; alpha = (1.4f - age).coerceIn(0f, 1f) },
                                         horizontalAlignment = Alignment.CenterHorizontally) {
                                         Image(art.bag, null, Modifier.height(46.dp), contentScale = ContentScale.Fit)
