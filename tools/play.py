@@ -1,0 +1,185 @@
+"""Keeps the stall by touch on a 1080x2400 phone emulator and keeps screenshots.
+
+python tools/play.py <debug apk> <re-signed release apk> <output folder>
+Everything is read from what the screen tells a screen reader ("틀 1: 팥, 뒤집을 때", "손님 2: 팥 2개, 건넬 수 있음", "선반: 팥 3개, 슈크림 0개, 자리 6")
+and, in the debug build, from the app's own save. Baking takes real time (a side is done after 6 seconds, burnt after 17), so the script waits for the screen to say so.
+"""
+import re, subprocess, sys, time
+from pathlib import Path
+
+DEBUG, RELEASE, OUT = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+PKG = "com.jeiel85.bungeoppang.debug"
+OUT.mkdir(parents=True, exist_ok=True)
+
+def adb(*a, raw=False, wait=240):
+    # A command the emulator never answers is named at once, instead of holding the whole run until its time is up.
+    try: r = subprocess.run(["adb", *a], capture_output=True, check=True, timeout=wait).stdout
+    except subprocess.TimeoutExpired: print(f"FAILED adb {' '.join(a)[:90]} gave no answer in {wait} s", flush=True); raise
+    return r if raw else r.decode("utf-8", "replace")
+def sh(c): return adb("shell", c)
+def shot(name): (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", raw=True)); print("shot", name, flush=True)
+def save(): return sh(f"run-as {PKG} cat shared_prefs/play.xml 2>/dev/null || true") if PKG.endswith(".debug") else ""
+def screen(tries=4):
+    xml = sh("uiautomator dump /data/local/tmp/u.xml >/dev/null 2>&1; cat /data/local/tmp/u.xml 2>/dev/null; rm -f /data/local/tmp/u.xml")
+    # Another app of the emulator that hangs puts its dialog over the stall: it is told to wait. A screen that could not be read (it never stood still long enough) is read again.
+    m = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    if m and tries: x0, y0, x1, y1 = map(int, m.groups()); sh(f"input tap {(x0 + x1) // 2} {(y0 + y1) // 2}"); time.sleep(1); return screen(tries - 1)
+    if "<node" not in xml and tries: time.sleep(.5); return screen(tries - 1)
+    return xml
+def tap(p, rest=.25): sh(f"input tap {int(p[0])} {int(p[1])}"); time.sleep(rest)
+def check(ok, what, seconds=8):
+    """ok may be a function: it is then asked again for a few seconds."""
+    if callable(ok):
+        end = time.time() + seconds; good = ok()
+        while not good and time.time() < end: time.sleep(.4); good = ok()
+        ok = good
+    print("ok" if ok else "FAILED", what, flush=True)
+    if not ok:
+        shot("failed"); xml = screen(); (OUT / "failed.xml").write_text(xml, "utf-8")
+        print("on the screen:", said(xml)[:60], "| saved:", kept(), flush=True)
+        raise SystemExit(what)
+def said(xml=None): return re.findall(r'(?:text|content-desc)="([^"]+)"', xml or screen())
+def box(words, xml=None, starts=False):
+    """Where the thing is that says exactly these words (or begins with them), or None."""
+    more = '[^"]*' if starts else ''
+    m = re.search(rf'(?:text|content-desc)="{re.escape(words)}{more}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml or screen())
+    return tuple(int(m[k]) for k in (1, 2, 3, 4)) if m else None
+def find(words, xml=None, starts=False):
+    b = box(words, xml, starts); return ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) if b else None
+def named(words, xml=None): return box(words, xml) is not None
+def stall(xml=None):
+    """The stall as the screen tells it: the day, guests served and due, money, each mold, each guest, and the shelf."""
+    xml = xml or screen(); all_ = said(xml)
+    day = next((int(m[1]) for w in all_ if (m := re.fullmatch(r"(\d+)일째", w))), None); line = next((m for w in all_ if (m := re.fullmatch(r"손님 (\d+)/(\d+)", w))), None)
+    money = next((int(m[1].replace(",", "")) for w in all_ if (m := re.fullmatch(r"가진 돈 ([\d,]+)원", w))), None)
+    shelf = next((m for w in all_ if (m := re.fullmatch(r"선반: 팥 (\d+)개, 슈크림 (\d+)개, 자리 (\d+)", w))), None)
+    if day is None or line is None or shelf is None: return None
+    molds = {int(m[1]): m[2] for w in all_ if (m := re.fullmatch(r"틀 (\d+): (.+)", w))}
+    guests = {int(m[1]): m[2] for w in all_ if (m := re.fullmatch(r"손님 (\d+): (.+)", w))}
+    return {"day": day, "served": int(line[1]), "due": int(line[2]), "money": money, "molds": molds, "guests": guests, "red": int(shelf[1]), "cream": int(shelf[2]), "room": int(shelf[3]), "xml": xml}
+def kept():
+    """What is written down (the debug build only): day, money, shelf room, guests come and served, breads sold, won earned and breads burnt today, the molds and the shelf."""
+    m = re.search(r'name="stall">([^<]*)<', save())
+    if not m or not m[1].startswith("1;"): return None
+    p = m[1].split(";"); n = [int(v) for v in p[1:12]]
+    return {"day": n[1], "money": n[2], "room": n[3], "arrived": n[4], "served": n[5], "sold": n[7], "earned": n[8], "burnt": n[9], "molds": [tuple(int(v) for v in part.split(".")) for part in p[12].split(",")], "tray": p[13], "raw": m[1]}
+def start(fresh=False):
+    """Opens the stall: as it was left, or `fresh` with nothing written down at all (the debug build only). Gives the stall as it came up."""
+    sh(f"am force-stop {PKG}")
+    if fresh: subprocess.run(["adb", "shell", f"run-as {PKG} sh -c 'rm -f shared_prefs/play.xml'"], check=True)
+    sh(f"am start -W -n {PKG}/com.jeiel85.bungeoppang.ui.MainActivity"); began = time.time(); s = stall()
+    while not s:
+        if time.time() - began > 40: check(False, "the stall came up")
+        time.sleep(1); s = stall()
+    return s
+def mold(n, xml=None): return (stall(xml) or {"molds": {}})["molds"].get(n)
+def until(n, state, seconds):
+    """Waits until mold `n` says `state`; gives whether it did."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if mold(n) == state: return True
+        time.sleep(.3)
+    return False
+def keep(until_over=True, most=420, serve=True, pour=True):
+    """Keeps the stall the plain way until the day is over (or for `most` seconds): pours into empty molds, turns and takes out what is done, throws away what is burnt, and hands guests their order when the shelf holds it."""
+    end = time.time() + most
+    while time.time() < end:
+        s = stall()
+        if s is None:
+            if named("다음 날"): return True
+            continue
+        if serve:
+            for seat, wants in s["guests"].items():
+                if "건넬 수 있음" in wants: tap(find(f"손님 {seat}: ", s["xml"], starts=True), .1)
+        for n, state in s["molds"].items():
+            if state == "빈 틀" and not pour: continue
+            if state == "빈 틀" or state.endswith("뒤집을 때") or state.endswith("꺼낼 때") or state.endswith("탐"): tap(find(f"틀 {n}: ", s["xml"], starts=True), .1)
+        if not until_over: return False
+    return False
+
+adb("install", "-r", DEBUG); sh("logcat -c")
+# The first day begins: nobody yet, four empty molds, an empty shelf, and a word on what to do.
+s = start(fresh=True); shot("1-first")
+check(s["day"] == 1 and s["served"] == 0 and s["due"] == 8 and s["money"] == 0, f"the first day begins: {s['day']}, {s['served']}/{s['due']}, {s['money']}")
+check(s["molds"] == {1: "빈 틀", 2: "빈 틀", 3: "빈 틀", 4: "빈 틀"} and s["red"] == 0 and s["room"] == 6, f"four empty molds and an empty shelf with six places: {s['molds']}")
+check(named("빈 틀을 눌러 반죽을 부으세요", s["xml"]) and named("놀이 방법", s["xml"]) and named("소리 끄기", s["xml"]), "it says what to do, and the buttons are there")
+check(not named("슈크림", s["xml"]), "there is no cream to choose on the first day")
+
+# One bread: poured, turned when the side underneath is done, taken out when the other is.
+spot = find("틀 1: ", s["xml"], starts=True); tap(spot); check(lambda: mold(1) == "팥, 굽는 중", "a touch pours batter")
+tap(spot); check(mold(1) == "팥, 굽는 중", "too early, a touch does nothing")
+check(until(1, "팥, 뒤집을 때", 12), "after a while the side underneath is done"); shot("2-ready"); tap(spot); check(lambda: mold(1) == "팥, 뒤집음, 굽는 중", "a touch turns it")
+check(until(1, "팥, 뒤집음, 꺼낼 때", 12), "and after a while the other side is done"); tap(spot)
+check(lambda: (stall() or {}).get("red") == 1 and mold(1) == "빈 틀" and named("선반 1: 팥"), "a touch takes it out onto the shelf")
+check(lambda: bool((stall() or {"guests": {}})["guests"]), "a guest has come by now", 12)
+
+# The shelf fills, and no further: nobody is served, so breads pile up. A bread is eaten to make room.
+end = time.time() + 150
+while (stall() or {"red": 0})["red"] < 6 and time.time() < end: keep(until_over=False, serve=False)
+s = stall(); check(s["red"] == 6 and s["served"] == 0, f"six breads on the shelf, nobody served yet: {s['red']}, {s['served']}"); shot("3-full")
+end = time.time() + 40; ready = None
+while ready is None and time.time() < end: keep(until_over=False, serve=False, pour=True); ready = next((n for n, w in (stall() or {"molds": {}})["molds"].items() if w.endswith("꺼낼 때")), None)
+check(ready is not None, "another bread is done while the shelf is full"); spot = find(f"틀 {ready}: ", starts=True); tap(spot)
+check(mold(ready) is not None and mold(ready).endswith("꺼낼 때") and stall()["red"] == 6, "it stays in its mold: the shelf has no room")
+tap(find("선반 1: 팥")); check(lambda: (stall() or {}).get("red") == 5, "a touch on a bread on the shelf eats it")
+tap(spot); check(lambda: (stall() or {}).get("red") == 6, "and now the bread comes out")
+if kept(): check(len(kept()["tray"]) == 12 and kept()["served"] == 0, f"the shelf as written down: {kept()['tray']}")
+
+# Guests are handed their order and pay; the day is over when the last has been served.
+check(keep(), "the day can be kept to its end"); xml = screen(); shot("4-day-over")
+check(named("1일째 끝", xml) and named("다음 날", xml), "the end of the day is told")
+told = next((m for w in said(xml) if (m := re.match(r"판 붕어빵 (\d+)개 · 번 돈 ([\d,]+)원", w))), None); money = next((int(m[1].replace(",", "")) for w in said(xml) if (m := re.fullmatch(r"가진 돈 ([\d,]+)원", w))), None)
+check(told is not None and money is not None, f"what was sold and earned is told: {told and told[0]}, {money}")
+sold, earned = int(told[1]), int(told[2].replace(",", "")); check(sold >= 8 and 400 * sold <= earned <= 700 * sold and money == earned, f"each bread sold for 700 won, a dark one for 400: {sold} breads, {earned} won")
+if kept(): check(kept()["served"] == 8 and kept()["sold"] == sold and kept()["money"] == money, f"and it is written down: {kept()['raw'][:60]}")
+
+# Money buys a longer shelf (the first day earns enough for it), and the next day begins clean with more guests.
+if money >= 4000:
+    tap(find("선반 넓히기 4,000원", xml)); check(lambda: named("지금 8자리") and named(f"가진 돈 {money - 4000:,}원"), "a longer shelf can be bought"); money -= 4000
+check(box("틀 하나 더 6,000원") is not None or money >= 6000, "a mold costs more than is left"); shot("5-bought")
+tap(find("다음 날")); s = None
+check(lambda: (stall() or {}).get("day") == 2, "the next day begins"); s = stall()
+check(s["served"] == 0 and s["due"] == 10 and s["money"] == money and s["red"] == 0 and all(w == "빈 틀" for w in s["molds"].values()), f"clean, with more guests to come and the money kept: {s['due']}, {s['money']}")
+
+# Left on the fire, a bread burns and is thrown away. Time only goes on while the stall is on the screen.
+spot = find("틀 2: ", s["xml"], starts=True); tap(spot); time.sleep(3); sh("input keyevent 3"); time.sleep(22)
+sh(f"am start -W -n {PKG}/com.jeiel85.bungeoppang.ui.MainActivity"); time.sleep(1.5)
+check(mold(2) in ("팥, 굽는 중", "팥, 뒤집을 때"), f"away for longer than a bread takes to burn, it has not burnt: {mold(2)}")
+check(until(2, "팥, 탐", 30), "left on the fire in sight, it burns"); shot("6-burnt"); tap(spot); check(lambda: mold(2) == "빈 틀", "a touch throws it away")
+if kept(): check(kept()["burnt"] == 1, "and it is counted")
+
+# Kept: closed and opened again in the middle of a day, the stall is as it was, breads in the molds and all.
+tap(find("틀 3: ", starts=True)); time.sleep(1); before = stall(); s = start()
+check(s["day"] == 2 and s["money"] == money and s["room"] == before["room"] and s["molds"].get(3, "").startswith("팥") and s["served"] == before["served"], f"the stall is kept as it was: {s['molds']}")
+
+# How to play, and the sound.
+tap(find("놀이 방법")); xml = screen(); check("빈 틀을 누르면" in xml and named("닫기", xml), "how to play opens"); sh("input keyevent 4"); time.sleep(.6); check(not named("닫기"), "and the back key closes it")
+tap(find("소리 끄기")); check(lambda: named("소리 켜기"), "the sound can be turned off"); tap(find("소리 켜기")); check(lambda: named("소리 끄기"), "and on again")
+
+# Other shapes of screen: on its side, a short window, a narrow one, and large letters. Everything stays on the screen and a mold can still be touched.
+def fits(what, width, height):
+    s = start(); xml = s["xml"]
+    names = [f"틀 {n}: " for n in s["molds"]] + ["선반: ", "놀이 방법", "소리 끄기"] + [w for w in said(xml) if re.match(r"(손님|빈 자리) \d", w)]
+    spots = [box(w, xml, starts=True) for w in names]
+    for w, b in zip(names, spots): check(b and 0 <= b[0] < b[2] <= width and 0 <= b[1] < b[3] <= height and b[2] - b[0] >= 80 and b[3] - b[1] >= 60, f"{what}: {w} is on the screen and large enough to touch: {b}")
+    molds = spots[:len(s["molds"])]; over = [(i, j) for i, a in enumerate(molds) for j, b in enumerate(molds) if i < j and a[0] < b[2] - 2 and b[0] < a[2] - 2 and a[1] < b[3] - 2 and b[1] < a[3] - 2]
+    check(not over, f"{what}: no mold lies on another: {over}")
+    n = next((n for n, w in s["molds"].items() if w == "빈 틀"), None)
+    if n: tap(find(f"틀 {n}: ", xml, starts=True)); check(lambda: mold(n) == "팥, 굽는 중", f"{what}: batter can still be poured")
+    shot(what.replace(" ", "-")); keep(until_over=False)
+sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(2); fits("on its side", 2400, 1080)
+sh("settings put system user_rotation 0"); time.sleep(2)
+sh("wm size 1080x1300"); time.sleep(2); fits("short window", 1080, 1300)
+sh("wm size 720x1600"); time.sleep(2); fits("narrow window", 720, 1600)
+sh("wm size reset; settings put system font_scale 1.3"); time.sleep(2); fits("large letters", 1080, 2400)
+sh("settings put system font_scale 1.0")
+
+# The release build: the shrunk app opens on its first day, and a bread can be baked and sold.
+adb("uninstall", PKG); adb("install", "-r", RELEASE); PKG = "com.jeiel85.bungeoppang"
+s = start(); check(s["day"] == 1 and s["money"] == 0 and len(s["molds"]) == 4, f"the release build opens on its first day: {s['molds']}")
+end = time.time() + 90
+while (stall() or {"served": 0})["served"] < 1 and time.time() < end: keep(until_over=False)
+s = stall(); shot("9-release"); check(s["served"] >= 1 and s["money"] >= 400, f"the release build bakes and sells: {s['served']} served, {s['money']} won")
+log = adb("logcat", "-d", "-t", "4000"); bad = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and "bungeoppang" in l)]
+check(not bad, f"nothing crashed: {bad[:3]}")
+print("all good", flush=True)
