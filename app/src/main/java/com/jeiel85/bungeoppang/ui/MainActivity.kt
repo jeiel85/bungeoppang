@@ -198,10 +198,11 @@ fun Table(stall: Stall, sound: Sounds, soundOn: Boolean, setSound: () -> Unit, s
                     }
                     Canvas(Modifier.fillMaxWidth().height(12.dp)) { plank(d) }
                     // The shelf: what is ready to hand over. A touch on a bread eats it.
-                    val on = KINDS.indices.joinToString(", ") { k -> "${KINDS[k]} ${stall.tray.count { it.kind == k }}개" }
+                    // (Taken out here, as words and a number: a description that only held the stall itself would be taken for unchanged, and what is read out would stay as it was.)
+                    val on = KINDS.indices.joinToString(", ") { k -> "${KINDS[k]} ${stall.tray.count { it.kind == k }}개" }; val places = stall.shelf
                     Row(Modifier.fillMaxWidth().height(if (low) 38.dp else 50.dp).background(WOOD_DARK.copy(alpha = .55f)).padding(horizontal = 8.dp)
                         .graphicsLayer { val age = (now - full) / 1e9f; if (full != 0L && age < .4f) translationX = sin(age * 45f) * (1 - age / .4f) * 6f * d }
-                        .semantics { contentDescription = "선반: $on, 자리 ${stall.shelf}" }, verticalAlignment = Alignment.CenterVertically) {
+                        .semantics { contentDescription = "선반: $on, 자리 $places" }, verticalAlignment = Alignment.CenterVertically) {
                         for (place in 0 until stall.shelf) {
                             val b = stall.tray.getOrNull(place)
                             val says = if (b == null) "선반 ${place + 1}: 빈 자리" else "선반 ${place + 1}: ${KINDS[b.kind]}" + if (b.dark) ", 진하게 구움" else ""
