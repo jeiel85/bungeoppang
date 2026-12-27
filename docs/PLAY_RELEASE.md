@@ -1,20 +1,14 @@
 # Play 출시
 
-아직 올리지 않았습니다. 이름과 패키지는 가칭이고, Play Console에 앱을 만들지 않았으며, 업로드 키도 아직 없습니다.
+채널은 Google Play 하나입니다. GitHub에는 소스만 있고 APK를 내지 않으며, 앱 내부 자동 업데이트 코드도 없어 flavor를 나누지 않았습니다. GitHub 등 다른 채널에도 내보내게 되면 그때 flavor와 키를 나눕니다.
 
-채널은 Google Play 하나로 봅니다. GitHub에는 소스만 있고 APK를 내지 않으며, 앱 내부 자동 업데이트 코드도 없어 flavor를 나누지 않았습니다. GitHub 등 다른 채널에도 내보내게 되면 그때 flavor와 키를 나눕니다.
-
-올리기로 정해지면:
-
-1. 이름과 패키지를 확정합니다(Play Console에서 앱을 만든 뒤에는 패키지를 바꿀 수 없습니다).
-2. 업로드 키를 만들어 `.keystore/`에 두고(git에서 빠집니다) 백업합니다. 키가 없으면 `bundleRelease`는 멈춥니다.
-3. `.\gradlew.bat :app:testDebugUnitTest :app:bundleRelease`
-4. `play-publish` 스킬로 비공개 테스트(`alpha`)에 업로드
-5. 스토어 그림: `bash tools/store.sh` (게임의 화면 코드로 `store/`의 표지와 9:16 화면을 다시 그립니다)
+1. `.\gradlew.bat :app:testDebugUnitTest :app:bundleRelease` (업로드 키는 `.keystore/`에 있고 git에서 빠집니다. 백업: `G:\내 드라이브\모바일 앱 개발\붕어빵\릴리즈 키스토어\`)
+2. `play-publish` 스킬로 비공개 테스트(`alpha`)에 업로드
+3. 스토어 그림: `bash tools/store.sh` (게임의 화면 코드로 `store/`의 표지와 9:16 화면을 다시 그립니다)
 
 | 항목 | 값 |
 |---|---|
-| 앱 이름 / 기본 언어 | 붕어빵(가칭) / 한국어(ko-KR) |
+| 앱 이름 / 기본 언어 | 붕어빵 / 한국어(ko-KR) |
 | 패키지 | `com.jeiel85.bungeoppang` |
 | 유형 / 카테고리 / 가격 | 게임 / 캐주얼 / 무료 |
 | 개인정보처리방침 | `https://jeiel85.github.io/bungeoppang/privacy.html` (원본 `docs/privacy.html`, 앱의 설정에서도 열림) |
@@ -31,4 +25,4 @@
 
 ## 출시 기록
 
-없습니다.
+이름과 패키지를 2026-12-27에 정했고, 업로드 키를 만들어 백업했습니다. Play Console 앱 ID는 `4973274054817488422`(EL Studio)입니다. 신고 가운데 데이터 보안, 스토어 등록정보, 비공개 테스트 트랙이 남았습니다. 재미와 완성도를 고친 버전으로 올립니다.

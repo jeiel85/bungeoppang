@@ -1,9 +1,9 @@
-# 붕어빵 (가칭)
+# 붕어빵
 
 겨울 저녁 붕어빵 노점을 보는 놀이입니다. 틀에 반죽을 붓고, 익으면 뒤집고, 다 구워지면 꺼내 손님에게 건넵니다. 손님은 얼마든지 기다리고, 지는 일이 없습니다.
 
 - 패키지: `com.jeiel85.bungeoppang` (디버그는 `.debug`)
-- 이름은 가칭입니다. 패키지도 아직 확정하지 않았고, Play에는 올리지 않았습니다([docs/PLAY_RELEASE.md](docs/PLAY_RELEASE.md)). GitHub에는 소스만 있고 APK는 내지 않습니다.
+- 이름과 패키지는 2026-12-27에 정했습니다. Google Play에는 아직 올리지 않았습니다([docs/PLAY_RELEASE.md](docs/PLAY_RELEASE.md)). GitHub에는 소스만 있고 APK는 내지 않습니다.
 
 ![화면](docs/screens.jpg)
 
