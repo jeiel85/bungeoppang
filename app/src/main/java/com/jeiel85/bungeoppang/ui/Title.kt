@@ -16,12 +16,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
@@ -43,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.jeiel85.bungeoppang.R
 import com.jeiel85.bungeoppang.shop.Ads
 import kotlin.math.PI
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -53,9 +51,8 @@ private const val WIDTH = 1024f
 private const val TALL = 1536
 private const val RIM = 560
 private const val PLAIN = 640
-/** Of what lies in front of the sky there: the breads and their mouths (as rounds, each by the box it fills) and the corners of the bag. */
+/** Of what lies in front of the sky there: the breads and their mouths, as rounds, each by the box it fills. (The bag's mouth goes from 66 to 952 at a height of 536, and 20 lower between its corners.) */
 private val BREADS = listOf(Rect(100f, 330f, 352f, 800f), Rect(330f, 262f, 680f, 800f), Rect(660f, 326f, 928f, 800f), Rect(104f, 332f, 214f, 456f), Rect(374f, 260f, 480f, 388f), Rect(690f, 322f, 800f, 430f))
-private val BAG = listOf(66f to 536f, 134f to 556f, 884f to 556f, 952f to 536f, 1000f to 1536f, 20f to 1536f)
 // And in the one for a screen on its side (title_wide.webp, 1536 wide): the bag's upper and lower edge, where its zigzag mouth ends, and the columns between which there is nothing but sky, paper and wood, which can be as wide as the screen needs.
 private const val W_WIDTH = 1536
 private const val W_TALL = 1024
@@ -75,11 +72,16 @@ private fun DrawScope.part(im: ImageBitmap, wide: Float, from: Rect, to: Rect) {
 
 private class Flake(val x: Float, val y: Float, val fall: Float, val r: Float, val sway: Float)
 private val SNOW = Random(11).let { r -> List(64) { Flake(r.nextFloat(), r.nextFloat(), .028f + r.nextFloat() * .03f, 1f + r.nextFloat() * 1.7f, r.nextFloat() * 6.28f) } }
-/** Snow falling slowly behind what is in front of the sky (the breads and the bag), and steam rising from the breads (`from` where they are hottest), at `time` seconds. */
-private fun DrawScope.weather(time: Float, breads: Path, bag: Path, from: List<Offset>) {
-    clipPath(breads, ClipOp.Difference) { clipPath(bag, ClipOp.Difference) {
-        for (f in SNOW) { val y = ((f.y + time * f.fall) % 1f) * (size.height + 20 * density) - 10 * density; drawCircle(Color.White.copy(alpha = .35f + .2f * f.r), f.r * density, Offset(f.x * size.width + sin(time * .7f + f.sway) * 9 * density, y)) }
-    } }
+/**
+ * Snow falling slowly behind what is in front of the sky, and steam rising from the breads (`from` where they are hottest), at `time` seconds. What is in front are the `breads`, as rounds, and the bag: `under` is how far a place is below its edge.
+ * (A flake is left out where one of them is before it, and grows faint close to it. Cutting them out of the whole screen, in every frame, cost far more than all the snow.)
+ */
+private fun DrawScope.weather(time: Float, breads: List<Rect>, under: (Offset) -> Float, from: List<Offset>) {
+    for (f in SNOW) {
+        val at = Offset(f.x * size.width + sin(time * .7f + f.sway) * 9 * density, ((f.y + time * f.fall) % 1f) * (size.height + 20 * density) - 10 * density)
+        val far = minOf(-under(at), breads.minOf { b -> (hypot((at.x - b.center.x) / b.width, (at.y - b.center.y) / b.height) * 2 - 1) * minOf(b.width, b.height) / 2 }); val clear = (far / (6 * density)).coerceIn(0f, 1f)
+        if (clear > 0f) drawCircle(Color.White.copy(alpha = (.35f + .2f * f.r).coerceAtMost(1f) * clear), f.r * density, at)
+    }
     // (Each wisp is many soft puffs close to each other, along a line that sways: none of them is seen for itself.)
     for ((i, at) in from.withIndex()) for (k in 0 until 13) {
         val p = (time / 6.5f + k / 13f) % 1f; val r = (10 + 19 * p) * density; val c = Offset(at.x + sin(p * 6f - time * .8f + i * 2) * (2 + 12 * p) * density, at.y + (8 - 104 * p) * density); val a = .115f * sin(p * PI.toFloat()).coerceAtLeast(0f)
@@ -99,9 +101,8 @@ internal fun DrawScope.lying(picture: ImageBitmap, top: Float, foot: Float) {
 /** The snow and the steam of that picture. */
 internal fun DrawScope.overLying(time: Float, top: Float, foot: Float) {
     val k = (foot - top) / (W_FOOT - W_TOP); val y0 = top - W_TOP * k
-    val breads = Path().apply { for (b in W_BREADS) addOval(Rect(b.left * k, b.top * k + y0, b.right * k, b.bottom * k + y0)) }
-    val bag = Path().apply { addRect(Rect(360 * k, top, size.width, size.height)); addRect(Rect(0f, y0 + 815 * k, size.width, size.height)) }
-    weather(time, breads, bag, listOf(Offset(222 * k, y0 + 196 * k), Offset(322 * k, y0 + 166 * k)))
+    val breads = W_BREADS.map { b -> Rect(b.left * k, b.top * k + y0, b.right * k, b.bottom * k + y0) }
+    weather(time, breads, { maxOf(minOf(it.y - top, it.x - 360 * k), it.y - y0 - 815 * k) }, listOf(Offset(222 * k, y0 + 196 * k), Offset(322 * k, y0 + 166 * k)))
 }
 
 /**
@@ -156,9 +157,10 @@ fun Title(books: Books?, soundOn: Boolean, ads: Ads, moving: Boolean = true, fro
                 }
                 Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
                     val k = u.toPx(); val y0 = rim.toPx() - RIM * k
-                    val breads = Path().apply { for (b in BREADS) addOval(Rect(b.left * k, b.top * k + y0, b.right * k, b.bottom * k + y0)) }
-                    val bag = Path().apply { for ((n, c) in BAG.withIndex()) { val y = if (n < 4) c.second * k + y0 else size.height; if (n == 0) moveTo(c.first * k, y) else lineTo(c.first * k, y) }; close() }
-                    weather(time.floatValue, breads, bag, listOf(Offset(230 * k, y0 + 340 * k), Offset(520 * k, y0 + 275 * k), Offset(815 * k, y0 + 350 * k)))
+                    val breads = BREADS.map { b -> Rect(b.left * k, b.top * k + y0, b.right * k, b.bottom * k + y0) }
+                    // (The bag grows a little wider from its mouth to its foot.)
+                    fun under(at: Offset): Float { val top = 536 * k + y0; val out = 46 * k * ((at.y - top) / (size.height - top)).coerceIn(0f, 1f); return minOf(at.y - top - 20 * k * (minOf(at.x / k - 66f, 952f - at.x / k) / 68f).coerceIn(0f, 1f), at.x - 66 * k + out, 952 * k + out - at.x) }
+                    weather(time.floatValue, breads, ::under, listOf(Offset(230 * k, y0 + 340 * k), Offset(520 * k, y0 + 275 * k), Offset(815 * k, y0 + 350 * k)))
                 }
                 val under = rim + u * 34
                 Column(Modifier.offset(y = under).fillMaxWidth().height(floor - under).padding(horizontal = across * .105f), horizontalAlignment = Alignment.CenterHorizontally) {

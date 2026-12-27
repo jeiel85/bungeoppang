@@ -18,13 +18,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -88,10 +87,12 @@ private val grain by lazy { patch(200, 9, 200, 90) { (speck, fine) -> (speck * .
 /** Lays a patch over all there is, `coarse` dp to each of its points. */
 private fun DrawScope.lay(patch: ShaderBrush, alpha: Float, how: BlendMode, coarse: Float) { val k = density * coarse; val all = Size(size.width / k, size.height / k); scale(k, k, Offset.Zero) { drawRect(patch, size = all, alpha = alpha, blendMode = how) } }
 
-/** Prints what it holds onto what lies under it: the ink darkens the paper instead of covering it, and holds a little less here and there (`uneven`, from 0 to 1; in patches so `coarse`). */
-fun Modifier.printed(uneven: Float = .42f, coarse: Float = .55f) = drawWithContent {
-    drawIntoCanvas { it.saveLayer(Rect(Offset.Zero, size), Paint().apply { blendMode = BlendMode.Multiply }) }
-    drawContent(); lay(gaps, uneven, BlendMode.DstOut, coarse); drawIntoCanvas { it.restore() }
+/**
+ * Prints what it holds onto what lies under it: the ink takes on the colour of the paper as if it darkened it, and holds a little less here and there (`uneven`, from 0 to 1; in patches so `coarse`).
+ * What is printed is kept as a picture until it changes: the snow that falls beside it does not have it printed anew in every frame.
+ */
+fun Modifier.printed(uneven: Float = .42f, coarse: Float = .55f) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent(); lay(gaps, uneven, BlendMode.DstOut, coarse); drawRect(KRAFT, blendMode = BlendMode.Modulate)
 }
 
 /** A sheet of the paper: its grain, a little darker towards its edges. */
