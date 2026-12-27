@@ -98,6 +98,11 @@ class Stall(saved: String = "", seed: Int = Random.nextInt(1, 1_000_000)) {
     val log get() = "1;$seed;$day;$coins;$shelf;$arrived;$served;$wait;$sold;$earned;$burnt;$ever;" + molds.joinToString(",") { "${it.stage}.${it.kind}.${it.under}.${it.over}" } + ";" +
         tray.joinToString("") { "${it.kind}${if (it.dark) 'd' else 'g'}" } + ";" + guests.joinToString(",") { "${it.seat}.${it.who}.${it.wants[RED]}.${it.wants[CREAM]}" }
 
+    /** The won earned on all days: what is there now, and what the molds and the shelf that were bought have cost. */
+    val made get() = coins + MOLD_COSTS.take(molds.size - MOLDS).sum() + SHELF_COSTS.take((shelf - SHELF) / SHELF_STEP).sum()
+    /** What was done at this stall, in the words of its log: all of it but the seed and what comes by itself as time goes by (who has come, when the next one does, who stands there). Two stalls at which nothing was done are alike in it. */
+    val deeds get() = log.split(";").filterIndexed { n, _ -> n != 1 && n != 5 && n != 7 && n != 14 }
+
     /** The guest who comes `n`th on a day (from 0): always the same for the same stall, day and place in the line. Gives the face, what they want, and the ticks until the one after them. */
     private fun coming(n: Int): Triple<Int, IntArray, Int> {
         val r = Random(seed * 1_000_003L + day * 1009L + n); val wants = IntArray(KINDS.size)

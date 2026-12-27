@@ -28,6 +28,8 @@ interface Sounds {
     fun nope()
     /** The day is over. */
     fun day()
+    /** A number is counted before the stopped stall goes on. */
+    fun count()
 }
 
 /** Sizzle, iron and coins, made here instead of shipped as files. */
@@ -73,6 +75,7 @@ class Sound(context: Context) : Sounds {
     override fun pay() = play(coins, .55f)
     override fun nope() = play(tick, .4f)
     override fun day() = play(up, .55f)
+    override fun count() = play(tick, .5f)
     fun release() = pool.release()
 
     private fun play(id: Int?, volume: Float) { if (on && id != null) pool.play(id, volume, volume, 1, 0, 1f) }

@@ -40,9 +40,9 @@ fun tint(done: Int): ColorFilter? = when (done) {
     else -> null
 }
 
-/** The awning over the stall: stripes, each ending in a round flap. */
-fun DrawScope.awning(d: Float) {
-    val stripe = 34 * d; val body = size.height - stripe / 2; var x = -stripe / 2; var n = 0
+/** The awning over the stall, let down as far as `down`: stripes, each ending in a round flap. */
+fun DrawScope.awning(d: Float, down: Float = size.height) {
+    val stripe = 34 * d; val body = down - stripe / 2; if (down <= 0f) return; var x = -stripe / 2; var n = 0
     while (x < size.width) {
         val color = if (n % 2 == 0) FIRE else PALE
         drawRect(color, Offset(x, 0f), Size(stripe + 1, body)); drawCircle(color, stripe / 2, Offset(x + stripe / 2, body))

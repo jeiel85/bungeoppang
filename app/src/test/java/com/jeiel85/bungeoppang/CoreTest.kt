@@ -1,6 +1,8 @@
 package com.jeiel85.bungeoppang
 
 import com.jeiel85.bungeoppang.core.*
+import com.jeiel85.bungeoppang.ui.Books
+import com.jeiel85.bungeoppang.ui.Kept
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -163,4 +165,46 @@ class CoreTest {
             bad(14, "0.0.1.0,0.1.1.0"), bad(14, "")))
             assertEquals(wrong, fresh, Stall(wrong, 5).log)
     }
+
+    @Test fun `a full-screen ad waits for two days to be over, and for two and a half minutes after the last one`() {
+        val b = Breaks(); assertFalse(b.due(0)); b.finished(); assertFalse(b.due(500)); b.finished(); assertTrue(b.due(500)); b.shown(500); b.finished()
+        assertFalse(b.due(501)); assertFalse(b.due(649)); assertTrue(b.due(650))
+    }
+
+    @Test fun `what was earned on all days is known from the money and what was bought with it`() {
+        val s = on(2, coins = 30000); assertEquals(30000, s.made); s.buyShelf(); assertEquals(30000, s.made); s.buyMold(); s.buyShelf(); s.buyMold(); assertEquals(0, s.coins); assertEquals(30000, s.made)
+        // A guest pays: it is more by that. The next day it is as much.
+        val t = Stall(LAST, 1); assertEquals(6300, t.made); val pay = t.serve(1); assertEquals(1400, pay); assertEquals(7700, t.made); assertTrue(t.over); t.next(); assertEquals(7700, t.made)
+        assertEquals(7700, Stall(t.log, 1).made)
+    }
+
+    @Test fun `a stall can be gone on with once something was done in it, not because time went by`() {
+        val k = Kept(); assertFalse(k.under); assertNull(k.books)
+        // Guests came and nobody did anything: that is a stall at its beginning still.
+        k.stall.wait(40 * TICKS); assertEquals(SEATS, k.stall.guests.size); assertFalse(k.under)
+        k.stall.touch(0, RED); assertTrue(k.under); k.stall.wait(BURNT); k.stall.touch(0, RED); assertTrue("a burnt bread is something that was done", k.under)
+        assertEquals(Books(1, false, 0, 0, 0, MOLDS, SHELF), k.books)
+        // One that was sold from, on its first day and on a later one, and one whose day is over: what was sold can still be spent, so it is not lost either.
+        val last = Kept(LAST); assertTrue(last.under); last.stall.serve(1); assertTrue(last.stall.over); assertTrue(last.under); assertEquals(Books(1, true, 11, 7700, 7700, MOLDS, SHELF), last.books)
+        last.stall.buyShelf(); last.stall.next(); assertTrue(last.under); assertEquals(Books(2, false, 11, 7700, 3700, MOLDS, SHELF + SHELF_STEP), last.books)
+    }
+
+    @Test fun `a new stall takes the place of the old one, and is written down`() {
+        var log = "?"; val k = Kept(LAST) { log = it }; k.save(); assertEquals(LAST, log)
+        k.counting(); assertEquals(3, k.count); assertTrue(k.left > 0f)
+        k.fresh(); assertFalse(k.under); assertNull(k.books); assertEquals(0, k.count); assertEquals(0f, k.left); assertEquals(k.stall.log, log); assertFalse(Kept(log).under); assertEquals(1, k.stall.day); assertEquals(0, k.stall.coins); assertEquals(0, k.stall.ever)
+        // Begun in a state of its own (tools/play.py): that is its beginning, and what comes after it is what was done.
+        val own = Kept(from = LAST); assertFalse(own.under); own.stall.wait(100); assertFalse(own.under); own.stall.serve(1); assertTrue(own.under); own.fresh(); assertFalse(own.under); assertEquals(LAST, own.stall.log)
+        // A day that is over has nothing on the fire: nothing is counted.
+        val over = Kept(LAST); over.stall.serve(1); over.counting(); assertEquals(0, over.count)
+    }
+
+    @Test fun `a stall written down by the first version is read as it was`() {
+        // (Written by 0.1.0: the fifth day, six molds, a long shelf, cream.)
+        val old = "1;7;5;15800;10;9;6;30;14;10600;1;80;2.1.70.80,1.0.130.0,2.0.170.70,1.1.40.0,0.0.0.0,2.1.20.125;0g1g0d1g0g;0.2.2.1,1.0.1.2,2.1.3.0"
+        val k = Kept(old); assertEquals(old, k.stall.log); assertTrue(k.under); assertEquals(Books(5, false, 80, 15800 + 6000 + 12000 + 4000 + 8000, 15800, 6, 10), k.books)
+    }
+
+    /** The first day, one guest from its end: they stand at the second seat and want the two breads that lie on the shelf. */
+    private val LAST = "1;7;1;6300;$SHELF;8;7;0;9;6300;0;9;0.0.0.0,0.0.0.0,0.0.0.0,0.0.0.0;0g0g;1.1.2.0"
 }
