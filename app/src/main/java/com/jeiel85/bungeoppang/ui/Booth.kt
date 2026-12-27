@@ -193,7 +193,7 @@ fun Booth(
                             Text("손님 ${stall.served}/${guestsOn(stall.day)}", Modifier.padding(start = 10.dp), fontSize = 14.sp, color = PALE.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(money, Modifier.padding(end = 4.dp).semantics { contentDescription = "가진 돈 $money" }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = FILLINGS[CREAM], maxLines = 1)
-                        IconButton({ hold() }, Modifier.size(48.dp)) { Icon(Icons.Rounded.Pause, "잠깐 멈춤", Modifier.size(28.dp), tint = PALE) }
+                        IconButton({ hold() }, Modifier.size(48.dp).semantics { contentDescription = "잠깐 멈춤" }) { Icon(Icons.Rounded.Pause, null, Modifier.size(28.dp), tint = PALE) }
                     }
                 }
                 val counter: @Composable (Modifier) -> Unit = { m ->
