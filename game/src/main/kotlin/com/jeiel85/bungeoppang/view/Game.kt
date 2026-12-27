@@ -55,6 +55,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private var doubled = false
     private var shownCoins = 0f
     private var said = ""
+    private var asked = 0
+    private var still = 0f
     private var placed = ""
     private var told = ""
     /** Pictures still to be got ready while the studio's mark is up, so that nothing stutters later. */
@@ -69,6 +71,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             private fun at(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return ui.cam.unproject(v) }
             /** (Every finger may bake; the first alone presses buttons, but the bowls answer to any.) */
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
+                if (still > 0f) return true
                 if (pointer !in onStall.indices) return true; if (place == Place.LOGO) { if (pointer == 0 && waiting.isEmpty()) go(Place.TITLE); return true }
                 val p = at(x, y); val playing = place == Place.PLAY && over == Over.NONE; onStall[pointer] = false
                 if (playing && ui.at(p.x, p.y).startsWith("속 ")) { ui.tap(ui.at(p.x, p.y)); return true }
@@ -77,7 +80,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             override fun touchDragged(x: Int, y: Int, pointer: Int): Boolean { if (pointer in onStall.indices && onStall[pointer]) at(x, y).let { stall?.drag(pointer, it.x, it.y) }; return true }
             override fun touchUp(x: Int, y: Int, pointer: Int, button: Int): Boolean { if (pointer !in onStall.indices) return true; if (onStall[pointer]) stall?.up(pointer) else if (pointer == 0) at(x, y).let { ui.up(it.x, it.y) }; onStall[pointer] = false; return true }
             override fun touchCancelled(x: Int, y: Int, pointer: Int, button: Int): Boolean { stall?.cancel(); onStall.fill(false); return true }
-            override fun keyDown(key: Int): Boolean { if (key == Input.Keys.BACK || key == Input.Keys.ESCAPE) { back(); return true }; return false }
+            override fun keyDown(key: Int): Boolean { if (key == Input.Keys.BACK || key == Input.Keys.ESCAPE) { if (still <= 0f) back(); return true }; return false }
         }
     }
     private fun fit() { val w = if (wide > 0) wide else Gdx.graphics.width; val h = if (tall > 0) tall else Gdx.graphics.height; if (w == 0 || h == 0) return; ui.resize(w, h, if (wide > 0) h / 20 else Gdx.graphics.safeInsetTop, if (wide > 0) h / 40 else Gdx.graphics.safeInsetBottom) }
@@ -107,11 +110,11 @@ class Game(private val host: Host) : ApplicationAdapter() {
         val run = Run(if (seed != 0) seed else Random.nextInt(1, 1 shl 30), save.gear.copyOf(), save.cart); if (gift) run.offers().firstOrNull()?.let(run::add)
         stall = Stall(kit, ui, ears, run).also { it.taught = save.runs > 1 }; revived = false; doubled = false; beat = false; news.clear(); counted = 0; fresh = false; go(Place.PLAY)
     }
-    private fun home() { host.trade.between { if (stall?.run?.lost == true) stall = null; go(Place.TITLE) } }
+    private fun home() { between { if (stall?.run?.lost == true) stall = null; go(Place.TITLE) } }
 
     override fun render() {
         val dt = if (tick > 0f) tick else Gdx.graphics.deltaTime.coerceAtMost(1f / 20)
-        since += dt; opened += dt
+        since += dt; opened += dt; if (still > 0f) still -= dt
         val b = stall
         ears.play(when { place == Place.LOGO -> ""; place == Place.PLAY && over != Over.RESULT -> "stall"; else -> "alley" }, dt, over == Over.PAUSE || over == Over.LOST)
         Gdx.gl.glClearColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, 1f); Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
@@ -133,7 +136,10 @@ class Game(private val host: Host) : ApplicationAdapter() {
     }
     private fun finish() { val s = stall!!; val r = s.run; val won = r.night - 1; for (g in Guest.entries) { if (save.guests[g.ordinal] == 0 && s.met[g.ordinal] > 0) news += g; repeat(s.met[g.ordinal]) { save.met(g) } }; earned = Rules.coins(won, r.score, save[Gear.PURSE]); save.earn(earned); beat = save.note(r.score, won); shownCoins = 0f; host.trade.finished(); keep(); show(Over.RESULT); ears.sound("over") }
     /** What an ad gives; whoever bought the ads off gets it at once. */
-    private fun reward(give: () -> Unit) { if (host.trade.free) give() else host.trade.watch { if (it) give() } }
+    /** An ad was asked for: until the answer comes nothing can be pressed (for some seconds at most), and it counts once, on the screen that asked. */
+    private fun answer(then: (Boolean) -> Unit): (Boolean) -> Unit { val mine = ++asked; val from = place to over; still = 6f; return { if (mine == asked) { asked++; still = 0f; if (from == place to over) then(it) } } }
+    private fun between(then: () -> Unit) { val done = answer { then() }; host.trade.between { done(true) } }
+    private fun reward(give: () -> Unit) { if (host.trade.free) give() else host.trade.watch(answer { if (it) give() }) }
     private fun gift(free: String, ad: String) = if (host.trade.free) free else if (host.trade.ready) ad else "지금은 광고가 없어요"
     private val gifts get() = host.trade.free || host.trade.ready
 
@@ -208,9 +214,9 @@ class Game(private val host: Host) : ApplicationAdapter() {
         else { val had = Knack.entries.filter { r[it] > 0 }; for ((n, k) in had.take(8).withIndex()) ui.fit("knack${k.ordinal}", c + (n - (min(8, had.size) - 1) / 2f) * .95f, m + .3f, .88f, .88f) }
         val all = earned * (if (doubled) 2 else 1); shownCoins += (all - shownCoins) * min(1f, dt * 6f); ui.fit("coin", c - 1f, m - .75f, .8f, .8f); ui.title("+${(shownCoins + .5f).toInt()}", c - .35f, m - .75f, .7f, Ink.RED, Align.left)
         if (!doubled) ui.button("두 배로 받기", "두 배로 받기", c, m - 1.9f, 5.6f, 1.15f, Ink.GREEN, small = gift("광고 없이", "광고 보기"), on = gifts) { reward { doubled = true; save.earn(earned); keep(); ears.sound("paid", 1f, 1.2f) } }
-        ui.button("다시 하기", "다시 하기", c, m - 3.35f, 6.6f, 1.45f) { host.trade.between { start() } }
+        ui.button("다시 하기", "다시 하기", c, m - 3.35f, 6.6f, 1.45f) { between { start() } }
         ui.button("배우고 시작", "하나 배우고 시작하기", c, m - 4.7f, 6.6f, 1.1f, Ink.BLUE, small = gift("기술 하나를 더 가지고 시작해요", "광고 보고 기술 하나 더"), on = gifts) { reward { start(true) } }
-        ui.link("가게", "가게", c - 1.7f, m - 5.9f, .42f, Ink.DARK) { host.trade.between { stall = null; page = 0; go(Place.TITLE); show(Over.SHOP) } }
+        ui.link("가게", "가게", c - 1.7f, m - 5.9f, .42f, Ink.DARK) { between { stall = null; page = 0; go(Place.TITLE); show(Over.SHOP) } }
         ui.link("처음으로", "처음으로", c + 1.7f, m - 5.9f, .42f, Ink.DARK) { home() }
     }
 
