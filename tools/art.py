@@ -17,6 +17,8 @@ def clear(name):
     pink = np.clip((np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1]) / max(1.0, min(ground[0], ground[2]) - ground[1]), 0, 1); a = 1 - np.clip((pink - .3) / .5, 0, 1)
     out = np.clip((rgb - (1 - a[..., None]) * ground) / np.maximum(a[..., None], .08), 0, 255)
     edge = binary_dilation(a < .98, iterations=2); spill = np.maximum(0, np.minimum(out[..., 0], out[..., 2]) - out[..., 1]) * edge; out[..., 0] -= spill * .8; out[..., 2] -= spill
+    # Steam and smoke: soft over a wide place, where the ground shines through; there nothing stays magenta.
+    airy = np.clip(gaussian_filter(((a > .02) & (a < .98)).astype(np.float32), 11) * 7 - .9, 0, 1); spill = np.maximum(0, np.minimum(out[..., 0], out[..., 2]) - out[..., 1]) * airy; out[..., 0] -= spill; out[..., 2] -= spill; out[..., 0] -= np.maximum(0, out[..., 0] - out[..., 1]) * airy * binary_dilation(a < .98, iterations=2)
     a[a < .05] = 0; return np.dstack([out, a * 255]).astype(np.uint8)
 def save(im, name): im.save(OUT / f"{name}.png", optimize=True); made.append((name, im.size, (OUT / f"{name}.png").stat().st_size // 1024))
 def cells(sheet):
@@ -72,6 +74,7 @@ if missing and "--stand-in" in sys.argv:
             elif n == "tray": plain(n, 460, 96, 5)
             else: plain(n, *((400, 520) if n.startswith("guest") else (size, size)), k, n.strip("abcdefghijklmnopqrstuvwxyz") + {"h": "^", "a": "!"}.get(n[-1] if n.startswith("guest") else "", ""), .3)
     mark.write_text("Some pictures are stand-ins: " + ", ".join(missing) + "\n", newline="\n")
+if missing and "--stand-in" not in sys.argv: mark.write_text("Not drawn yet: " + ", ".join(missing) + "\n", newline="\n"); print("NOT DRAWN YET: " + ", ".join(missing))
 print("\n".join(f"{n} {s} {k} KB" for n, s, k in made if "--stand-in" not in sys.argv))
 if "--sheet" in sys.argv:
     W = 1600; board = Image.new("RGB", (W, 2400), (120, 120, 110)); x = y = row = 0

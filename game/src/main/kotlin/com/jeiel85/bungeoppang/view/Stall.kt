@@ -37,6 +37,8 @@ class Stall(private val kit: Kit, private val ui: Ui, private val feel: Feel, va
     private var chainPop = 0f; private var gotPop = 0f; private var shown = 0f; private var shownScore = 0f; private var trayPop = 0f
     private var sign = ""; private var signFor = 0f; private var signColor = Ink.RED; private var hint = 0f
     var taught = true
+    /** Without the score and the like at the top: something is being chosen there. */
+    var bare = false
     /** How often each guest was served (a cat: chased off) in this run. */
     val met = IntArray(Guest.entries.size)
     /** What each finger has touched since it came down. */
@@ -123,7 +125,7 @@ class Stall(private val kit: Kit, private val ui: Ui, private val feel: Feel, va
     fun draw() {
         val j = shake * shake * .3f; val dx = sin(time * 83f) * j; val dy = sin(time * 97f) * j; kit.batch.projectionMatrix = kit.batch.projectionMatrix.translate(dx, dy, 0f)
         ground(); people(); counter(); griddle(); for (f in flies) fly(f); bits.draw(); kit.batch.projectionMatrix = kit.batch.projectionMatrix.translate(-dx, -dy, 0f)
-        bowls(); head(); bits.words(ui.px); if (run.phase == Phase.READY) ready() else if (signFor > 0f) sign(); if (!taught && run.phase == Phase.OPEN && signFor <= 0f) teach()
+        bowls(); if (!bare) head(); bits.words(ui.px); if (run.phase == Phase.READY) ready() else if (signFor > 0f) sign(); if (!taught && run.phase == Phase.OPEN && signFor <= 0f) teach()
     }
     private fun ground() {
         val p = kit.picture("land${(run.night - 1) / 2 % 4}"); val k = max(ui.w / p.regionWidth, ui.h / p.regionHeight) * 1.03f; kit.draw(p, ui.w / 2, ui.h - p.regionHeight * k / 2 + .1f, p.regionWidth * k, p.regionHeight * k); val many = if (run.kind == Night.SNOW) 40 else if (run.kind == Night.COLD) 24 else 12
