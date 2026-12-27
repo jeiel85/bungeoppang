@@ -58,7 +58,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private var placed = ""
     private var told = ""
     /** Pictures still to be got ready while the studio's mark is up, so that nothing stutters later. */
-    private val waiting = ArrayDeque(listOf("title", "logo", "bar", "slab", "band", "mould", "tray", "coin", "clock", "hook") + List(5) { "fish$it" } + List(Filling.entries.size) { "fill$it" } + List(4) { "land$it" } + Guest.entries.flatMap { listOf("guest${it.ordinal}", "guest${it.ordinal}h", "guest${it.ordinal}a") } + List(Knack.entries.size) { "knack$it" } + List(Gear.entries.size) { "gear$it" } + List(Cart.entries.size) { "cart$it" })
+    internal val waiting = ArrayDeque(listOf("title", "logo", "bar", "slab", "band", "mould", "tray", "coin", "clock", "hook") + List(5) { "fish$it" } + List(Filling.entries.size) { "fill$it" } + List(4) { "land$it" } + Guest.entries.flatMap { listOf("guest${it.ordinal}", "guest${it.ordinal}h", "guest${it.ordinal}a") } + List(Knack.entries.size) { "knack$it" } + List(Gear.entries.size) { "gear$it" } + List(Cart.entries.size) { "cart$it" })
 
     override fun create() {
         kit = Kit(); ears = Ears(host); ui = Ui(kit, ears); save = Save(host.read("save"))
@@ -207,7 +207,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         if (news.isNotEmpty()) { ui.words("처음 온 손님", c, m + .85f, .32f, Ink.RED); for ((n, g) in news.take(6).withIndex()) ui.fit("guest${g.ordinal}h", c + (n - (min(6, news.size) - 1) / 2f) * 1.2f, m + .12f, 1.2f, 1.1f) }
         else { val had = Knack.entries.filter { r[it] > 0 }; for ((n, k) in had.take(8).withIndex()) ui.fit("knack${k.ordinal}", c + (n - (min(8, had.size) - 1) / 2f) * .95f, m + .3f, .88f, .88f) }
         val all = earned * (if (doubled) 2 else 1); shownCoins += (all - shownCoins) * min(1f, dt * 6f); ui.fit("coin", c - 1f, m - .75f, .8f, .8f); ui.title("+${(shownCoins + .5f).toInt()}", c - .35f, m - .75f, .7f, Ink.RED, Align.left)
-        if (!doubled) ui.button("두 배로 받기", "두 배로 받기", c, m - 1.9f, 5.6f, 1.15f, Ink.GREEN, small = gift("광고 없이", "광고 보기"), on = gifts) { reward { doubled = true; save.earn(earned); keep(); ears.sound("coin", 1f, 1.2f) } }
+        if (!doubled) ui.button("두 배로 받기", "두 배로 받기", c, m - 1.9f, 5.6f, 1.15f, Ink.GREEN, small = gift("광고 없이", "광고 보기"), on = gifts) { reward { doubled = true; save.earn(earned); keep(); ears.sound("paid", 1f, 1.2f) } }
         ui.button("다시 하기", "다시 하기", c, m - 3.35f, 6.6f, 1.45f) { host.trade.between { start() } }
         ui.button("배우고 시작", "하나 배우고 시작하기", c, m - 4.7f, 6.6f, 1.1f, Ink.BLUE, small = gift("기술 하나를 더 가지고 시작해요", "광고 보고 기술 하나 더"), on = gifts) { reward { start(true) } }
         ui.link("가게", "가게", c - 1.7f, m - 5.9f, .42f, Ink.DARK) { host.trade.between { stall = null; page = 0; go(Place.TITLE); show(Over.SHOP) } }
