@@ -5,3 +5,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "bungeoppang"
 include(":game")
+include(":desktop")
+include(":app")
