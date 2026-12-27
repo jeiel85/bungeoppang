@@ -71,7 +71,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             private fun at(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return ui.cam.unproject(v) }
             /** (Every finger may bake; the first alone presses buttons, but the bowls answer to any.) */
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
-                if (still > 0f) return true
+                host.tell("touch $x,$y"); if (still > 0f) return true
                 if (pointer !in onStall.indices) return true; if (place == Place.LOGO) { if (pointer == 0 && waiting.isEmpty()) go(Place.TITLE); return true }
                 val p = at(x, y); val playing = place == Place.PLAY && over == Over.NONE; onStall[pointer] = false
                 if (playing && ui.at(p.x, p.y).startsWith("속 ")) { ui.tap(ui.at(p.x, p.y)); return true }
