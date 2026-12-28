@@ -80,7 +80,7 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
     init { cart.knack?.let(::add); next() }
     private fun fit() { val n = Rules.COLUMNS * min(Rules.MOST_ROWS, Rules.ROWS + this[Knack.ROW]); while (moulds.size < n) moulds += Mould() }
     fun next() {
-        night++; fit(); kind = if (night < 3 || night % 2 == 0) Night.PLAIN else Night.entries.drop(1).filter { it != Night.CATS || night > 3 }.random(rng); phase = Phase.READY; wait = 2.4f; rest = Rules.LONG + 3f * g(Gear.LAMP); next = .2f; earned = 0; enough = false; slips = this[Knack.GLOVE]; chain = 0; tray.clear(); places.fill(null); moulds.forEach { it.filling = null; it.time = 0f; it.second = false }; if (filling !in fillings) filling = Filling.BEAN; note()
+        night++; fit(); kind = if (night < 3 || night % 2 == 0) Night.PLAIN else Night.entries.drop(1).filter { it.from <= night }.random(rng); phase = Phase.READY; wait = 2.4f; rest = Rules.LONG + 3f * g(Gear.LAMP); next = .2f; earned = 0; enough = false; slips = this[Knack.GLOVE]; chain = 0; tray.clear(); places.fill(null); moulds.forEach { it.filling = null; it.time = 0f; it.second = false }; if (filling !in fillings) filling = Filling.BEAN; note()
     }
     /** The fillings to pour from now on. */
     fun pick(f: Filling) { if (f in fillings) filling = f }
@@ -90,7 +90,7 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
         if (phase != Phase.OPEN) return
         time += dt; rest -= dt
         for ((i, m) in moulds.withIndex()) if (m.filling != null) { m.time += dt; if (!m.smoked && m.time >= coal) { m.smoked = true; events += Event.Coal(i); slip(i) } }
-        next -= dt; if (next <= 0f) { val k = places.indexOfFirst { it == null }; if (k >= 0) { come(k); next = Rules.gap(night) * (1 - .10f * this[Knack.SIGN]) * (if (kind == Night.SCHOOL) .62f else if (kind == Night.SNOW) 1.5f else 1f) * (.75f + rng.nextFloat() * .5f) } }
+        next -= dt; if (next <= 0f) { val k = places.indexOfFirst { it == null }; if (k >= 0) { come(k); next = Rules.gap(night) * (1 - .10f * this[Knack.SIGN]) * (if (kind == Night.SCHOOL) .62f else if (kind == Night.SNOW) 1.5f else if (kind == Night.YEAREND) .75f else 1f) * (.75f + rng.nextFloat() * .5f) } }
         for (k in places.indices) { val b = places[k] ?: continue; b.left -= dt
             if (b.guest == Guest.CAT) { b.stole += dt; if (b.stole > 1.6f && tray.isNotEmpty()) { b.stole = 0f; events += Event.Stole(k, tray.removeAt(tray.lastIndex).filling) } }
             if (b.left <= 0f) { places[k] = null; events += Event.Left(k, b.guest) } }
@@ -100,7 +100,7 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
     private fun come(k: Int) {
         val all = Guest.entries.filter { it.from <= night && !(it == Guest.CAT && places.any { p -> p?.guest == Guest.CAT }) }
         val g = when (kind) { Night.SCHOOL -> if (rng.nextInt(4) > 0) listOf(Guest.STUDENT, Guest.KID).random(rng) else all.random(rng); Night.FAIR -> if (rng.nextInt(2) == 0) listOf(Guest.COUPLE, Guest.CRITIC).random(rng) else all.random(rng); Night.CATS -> if (rng.nextInt(3) == 0 && Guest.CAT in all) Guest.CAT else all.random(rng); else -> all.filter { it != Guest.CAT || rng.nextInt(2) == 0 }.random(rng) }
-        val b = Buyer(g, g.wait * Rules.patience(night) * (1 + .15f * this[Knack.STOVE] + .06f * g(Gear.STOOL)) * if (kind == Night.COLD) .8f else 1f); var n = if (g.size.last == 0) 0 else g.size.random(rng) + if (kind == Night.SNOW) 2 else 0
+        val b = Buyer(g, g.wait * Rules.patience(night) * (1 + .15f * this[Knack.STOVE] + .06f * g(Gear.STOOL)) * if (kind == Night.COLD) .8f else 1f); var n = if (g.size.last == 0) 0 else g.size.random(rng) + if (kind == Night.SNOW) 2 else if (kind == Night.YEAREND) 1 else 0
         if (night > 8 && n > 0) n++
         val f = fillings; when (g) { Guest.KID -> repeat(n) { b.wants += Filling.CREAM }; Guest.COUPLE -> { val a = f.random(rng); val c = f.filter { it != a }.random(rng); repeat((n + 1) / 2) { b.wants += a; b.wants += c } }; else -> { val a = f.random(rng); val c = f.random(rng); repeat(n) { b.wants += if (rng.nextInt(3) > 0) a else c } } }
         b.wants.sortBy { it.ordinal }; places[k] = b; events += Event.Came(k, g)
@@ -110,7 +110,7 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
         var go = true
         while (go) { go = false
             for (k in places.indices.filter { places[it] != null }.sortedBy { places[it]!!.left }) { val b = places[k]!!; val i = tray.indexOfFirst { it.filling in b.wants && (b.guest != Guest.CRITIC || it.bake == Bake.GOLDEN) }; if (i < 0) continue
-                val f = tray.removeAt(i); b.wants.remove(f.filling); b.had++; b.worth += (f.filling.price + 2 * this[Knack.STUFFED]) * when (f.bake) { Bake.GOLDEN -> times; Bake.DARK -> if (this[Knack.SCRAPER] > 0) times else Rules.PALE; else -> Rules.PALE } * (if (kind == Night.COLD) 1.3f else 1f); events += Event.Gave(k, f.filling, f.bake)
+                val f = tray.removeAt(i); b.wants.remove(f.filling); b.had++; b.worth += (f.filling.price + 2 * this[Knack.STUFFED]) * when (f.bake) { Bake.GOLDEN -> times; Bake.DARK -> if (this[Knack.SCRAPER] > 0) times else Rules.PALE; else -> Rules.PALE } * (if (kind == Night.COLD) 1.3f else if (kind == Night.BLACKOUT) 1.25f else 1f); events += Event.Gave(k, f.filling, f.bake)
                 if (b.wants.isEmpty()) { val tip = b.worth * b.guest.tip * (b.left / b.whole) * (1 + .35f * this[Knack.REGULAR]) + if (b.guest == Guest.CRITIC) b.worth else 0f; places[k] = null; served++; pay(k, b.worth.toInt(), tip.toInt(), b.guest) }; go = true; break } }
     }
     private fun pay(k: Int, coins: Int, tip: Int, g: Guest) { earned += coins + tip; score += coins + tip; events += Event.Paid(k, coins, tip, g); if (!enough && earned >= goal) { enough = true; events += Event.Enough() } }
@@ -132,7 +132,7 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
         }
         return true
     }
-    private fun mark(i: Int, b: Bake) { if (b == Bake.GOLDEN) { chain++; bestChain = max(bestChain, chain) } else slip(i) }
+    private fun mark(i: Int, b: Bake) { if (b == Bake.GOLDEN) { chain += if (kind == Night.FEVER) 2 else 1; bestChain = max(bestChain, chain) } else slip(i) }
     private fun slip(i: Int) { if (slips > 0) { slips--; events += Event.Slipped(i, 0, true); return }; if (chain > 0) events += Event.Slipped(i, chain, false); chain = 0 }
     /** Chases a cat off. */
     fun chase(k: Int): Boolean { val b = places.getOrNull(k) ?: return false; if (phase != Phase.OPEN || b.guest != Guest.CAT) return false; places[k] = null; val c = (6 * times).toInt(); earned += c; score += c; events += Event.Chased(k, c); if (!enough && earned >= goal) { enough = true; events += Event.Enough() }; return true }

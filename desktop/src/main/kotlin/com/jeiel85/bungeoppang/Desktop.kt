@@ -57,7 +57,7 @@ private fun film(out: String, seed: Int, from: Float, until: Float, every: Float
 }
 
 private fun pages(out: String, config: Lwjgl3ApplicationConfiguration) {
-    val host = Bare("0.3.0").also { it.write("save", "2;4870;6;9;214;0,1,2,0,1;1,1,0,0,0,0;1;18,9,6,0,4,7,1,3") }
+    val host = Bare("0.3.0").also { it.write("save", "2;4870;6;9;214;0,1,2,0,1;1,1,0,0,0,0;1;18,9,6,0,4,7,1,3"); it.write("goals", "1;1,1,1,1,1,0,1,0,0" + ",0".repeat(21) + ";5,7,8;64,3,0") }
     val game = Game(host).also { it.tick = 1f / 60; it.wide = WIDE; it.tall = TALL; it.seed = 11 }
     Lwjgl3Application(object : ApplicationListener by game {
         override fun render() {
@@ -65,10 +65,12 @@ private fun pages(out: String, config: Lwjgl3ApplicationConfiguration) {
             fun wait(s: Float, play: Boolean = false) { var t = 0f; while (t < s) { if (play) hand.step(1f / 60); buffer.begin(); game.render(); buffer.end(); t += 1f / 60 } }
             fun shot(name: String, after: Float = 1f) { wait(after); shoot(buffer, "$out/%02d-$name.png".format(n++)) }
             shot("logo", .7f); wait(2.4f); shot("title"); game.show(Over.SHOP); shot("gear", .3f); game.ui.tap("수레"); shot("carts", .3f)
-            for (o in listOf(Over.BOOK, Over.SETTINGS, Over.HOW, Over.CREDITS, Over.WIPE)) { game.show(o); shot(o.name.lowercase(), .3f) }
+            for (o in listOf(Over.GOALS, Over.BOOK, Over.SETTINGS, Over.HOW, Over.CREDITS, Over.WIPE)) { game.show(o); shot(o.name.lowercase(), .3f) }
             game.show(Over.NONE); wait(.1f); game.ui.tap("게임 시작"); wait(5f, true); game.show(Over.PAUSE); shot("pause", .3f); game.show(Over.NONE)
             val run = game.stall!!.run; var t = 0f; while (game.over != Over.LEARN && !run.lost && t < 120f) { wait(.25f, true); t += .25f }; shot("learn", .8f)
-            if (run.phase == Phase.WON) run.next(); while (!run.lost) { run.step(.1f); if (run.phase == Phase.WON) run.next() }; game.stall!!.meet(); game.show(Over.NONE); wait(3f); shot("lost", .8f); game.ui.tap("끝내기"); shot("result", 1.6f); println("$n pages"); buffer.dispose(); Gdx.app.exit()
+            if (run.phase == Phase.WON) run.next(); while (!run.lost) { run.step(.1f); if (run.phase == Phase.WON) run.next() }; game.stall!!.meet(); game.show(Over.NONE); wait(3f); shot("lost", .8f); game.ui.tap("끝내기"); shot("result", 1.6f)
+            // An evening without light.
+            game.seed = 0; do { game.seed++; game.start(); hand.reach(7) } while (game.stall!!.run.kind != com.jeiel85.bungeoppang.core.Night.BLACKOUT && game.seed < 300); shot("night", 1.2f); wait(5f, true); shot("dark", .1f); println("$n pages"); buffer.dispose(); Gdx.app.exit()
         }
     }, config)
 }

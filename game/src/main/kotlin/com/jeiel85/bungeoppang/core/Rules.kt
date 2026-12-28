@@ -35,7 +35,8 @@ enum class Guest(val wait: Float, val size: IntRange, val tip: Float, val from: 
     /** Takes golden ones only, and pays for it. */ CRITIC(28f, 2..3, 2f, 4), /** Wants nothing but takes: has to be chased off. */ CAT(9f, 0..0, 0f, 3)
 }
 /** What an evening is like. */
-enum class Night { PLAIN, /** School is over: many, small orders. */ SCHOOL, /** Bitter cold: dearer, but nobody likes to wait. */ COLD, /** Snow: few, with large orders. */ SNOW, /** A fair: critics and couples. */ FAIR, /** The cats of the quarter meet. */ CATS }
+enum class Night(val from: Int = 1) { PLAIN, /** School is over: many, small orders. */ SCHOOL, /** Bitter cold: dearer, but nobody likes to wait. */ COLD, /** Snow: few, with large orders. */ SNOW, /** A fair: critics and couples. */ FAIR, /** The cats of the quarter meet. */ CATS(4),
+    /** Everything goes well: a golden side counts for two in the chain. */ FEVER(5), /** The lights are out, only the coals glow; whoever comes all the same pays more. */ BLACKOUT(5), /** The last days of the year: many, and one more for each. */ YEAREND(7) }
 /** What is learned after an evening. */
 enum class Knack(val most: Int) {
     /** One row of moulds more. */ ROW(2), /** Hotter: a side is done sooner. */ FIRE(3), /** Stays golden longer. */ THICK(3), /** Burns later. */ LOW(2), /** Every eighth golden fish is two. */ EXTRA(3), /** More guests. */ SIGN(3),

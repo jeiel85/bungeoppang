@@ -1,6 +1,7 @@
 package com.jeiel85.bungeoppang.view
 
 import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.math.Interpolation
 import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.utils.Align
@@ -93,7 +94,9 @@ class Stall(private val kit: Kit, private val ui: Ui, private val feel: Feel, va
     private fun say(t: String, color: Color, long: Float) { sign = t; signFor = long; signColor = color }
 
     // ---- What happens
-    private fun see() { if (run.events.isEmpty()) return; val all = run.events.toList(); run.events.clear(); for (e in all) show(e) }
+    /** Whoever else wants to know what happens (the goals). */
+    var seen: (Event) -> Unit = {}
+    private fun see() { if (run.events.isEmpty()) return; val all = run.events.toList(); run.events.clear(); for (e in all) { seen(e); show(e) } }
     private fun show(e: Event) {
         when (e) {
             is Event.Opened -> { say("어서 오세요!", Ink.RED, .8f); feel.sound("open"); feel.knock(60, .6f) }
@@ -124,8 +127,16 @@ class Stall(private val kit: Kit, private val ui: Ui, private val feel: Feel, va
     // ---- What is seen
     fun draw() {
         val j = shake * shake * .3f; val dx = sin(time * 83f) * j; val dy = sin(time * 97f) * j; kit.batch.projectionMatrix = kit.batch.projectionMatrix.translate(dx, dy, 0f)
-        ground(); people(); counter(); griddle(); for (f in flies) fly(f); bits.draw(); kit.batch.projectionMatrix = kit.batch.projectionMatrix.translate(-dx, -dy, 0f)
+        ground(); people(); counter(); griddle(); if (run.kind == Night.BLACKOUT) dark(); for (f in flies) fly(f); bits.draw(); kit.batch.projectionMatrix = kit.batch.projectionMatrix.translate(-dx, -dy, 0f)
         bowls(); if (!bare) head(); bits.words(ui.px); if (run.phase == Phase.READY) ready() else if (signFor > 0f) sign(); if (!taught && run.phase == Phase.OPEN && signFor <= 0f) teach()
+    }
+    /** The lights are out: only the coals under the moulds give light (it is added to what is there), most where something has just turned golden. */
+    private fun dark() {
+        val a = min(1f, if (run.phase == Phase.READY) (2.4f - run.wait) * 1.2f else 1f).coerceAtLeast(0f); kit.box(-1f, -1f, ui.w + 2f, ui.h + 2f, Ink.NIGHT, .64f * a)
+        kit.batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE)
+        for ((i, m) in run.moulds.withIndex()) { val b = if (m.filling == null) null else run.bake(m.time); val flicker = .9f + .1f * sin(time * 9f + i * 2.3f); val z = mw * if (b == Bake.GOLDEN) 1.75f else 1.45f
+            kit.draw(kit.soft, mx(i), my(i), z, z * .85f, 0f, when (b) { Bake.GOLDEN -> Ink.GOLD; Bake.DARK, Bake.COAL -> Ink.RED; else -> EMBER }, a * flicker * when (b) { null -> .16f; Bake.GOLDEN -> .62f; Bake.DARK, Bake.COAL -> .5f; else -> .30f }) }
+        kit.batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
     }
     private fun ground() {
         val p = kit.picture("land${(run.night - 1) / 2 % 4}"); val k = max(ui.w / p.regionWidth, ui.h / p.regionHeight) * 1.03f; kit.draw(p, ui.w / 2, ui.h - p.regionHeight * k / 2 + .1f, p.regionWidth * k, p.regionHeight * k); val many = if (run.kind == Night.SNOW) 40 else if (run.kind == Night.COLD) 24 else 12
@@ -190,5 +201,5 @@ class Stall(private val kit: Kit, private val ui: Ui, private val feel: Feel, va
     }
     /** For tools/play.py: every mould with its place in parts of the screen and how it is, and where the guests stand. */
     val where: String get() { val r = java.util.Locale.ROOT; return "moulds " + run.moulds.withIndex().joinToString(",") { (i, m) -> "%.3f:%.3f:%s".format(r, mx(i) / ui.w, 1 - my(i) / ui.h, if (m.filling == null) "EMPTY" else run.bake(m.time).name) } + " guests " + run.places.withIndex().joinToString(",") { (k, b) -> "%.3f:%.3f:%s:%s".format(r, px(k) / ui.w, 1 - (floorY + 1.5f) / ui.h, b?.guest?.name ?: "NONE", b?.wants?.joinToString("") { it.ordinal.toString() }.orEmpty()) } }
-    private companion object { const val LONG = .34f; val SMOKE: Color = Color.valueOf("5A5058"); val WOOD: Color = Color.valueOf("6E4A30"); val CROSS: Color = Color.valueOf("FFB59A"); val TINT = listOf(Color.valueOf("6E2320"), Color.valueOf("FFE27A"), Color.valueOf("F08A2C"), Color.valueOf("D2402F")) }
+    private companion object { const val LONG = .34f; val SMOKE: Color = Color.valueOf("5A5058"); val EMBER: Color = Color.valueOf("E0661E"); val WOOD: Color = Color.valueOf("6E4A30"); val CROSS: Color = Color.valueOf("FFB59A"); val TINT = listOf(Color.valueOf("6E2320"), Color.valueOf("FFE27A"), Color.valueOf("F08A2C"), Color.valueOf("D2402F")) }
 }
