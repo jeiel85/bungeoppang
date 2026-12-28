@@ -116,9 +116,12 @@ def game():
         say("lost the first evening: once more"); screen("PLAY LOST", 40); press("끝내기"); screen("PLAY RESULT", 40); time.sleep(1); press("다시 하기"); screen("PLAY NONE", 60)
     else: fail("the first evening was lost four times")
     assert run()["earned"] >= run()["goal"], last("run"); screen("PLAY LEARN", 40); time.sleep(1); shot("learn"); sh("input keyevent 4"); screen("PLAY PAUSE"); press("계속하기"); screen("PLAY LEARN"); time.sleep(1)
-    press(next(n for n in places() if n.startswith("배우기"))); screen("PLAY NONE"); until("the second evening", lambda: run()["night"] == 2 and run()["phase"] == "OPEN", 30); row(run(), 1); time.sleep(1); shot("night2"); idle(); assert run()["phase"] == "LOST", last("run"); screen("PLAY LOST", 40); time.sleep(.6); shot("lost")
+    press(next(n for n in places() if n.startswith("배우기"))); screen("PLAY NONE"); until("the second evening", lambda: run()["night"] == 2 and run()["phase"] == "OPEN", 30); time.sleep(1.5)
+    # The system closes the game in the middle of an evening: it is still there, from the beginning of that evening and with what was learned.
+    was = kept("run"); assert was and was.split(";")[2] == "2", was; again = len(lines); sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); until("the run to be offered", lambda: "이어 하기" in places(), 8); shot("left"); press("이어 하기"); screen("PLAY NONE")
+    until("the second evening once more", lambda: any(l.startswith("run 2 OPEN goal") and " earned 0 " in l for l in lines[again:]), 40); assert kept("run") == was, (was, kept("run")); say("a run the system has closed goes on"); row(run(), 1); time.sleep(1); shot("night2"); idle(); assert run()["phase"] == "LOST", last("run"); screen("PLAY LOST", 40); time.sleep(.6); shot("lost")
     # Going on for an ad, if one came (that is up to the network): the test ad is watched, closed, and the evening goes on.
-    until("an answer of the ads", lambda: any(l.startswith("ads reward") for l in lines), 40); say(last("ads reward"))
+    until("an answer of the ads", lambda: any(l.startswith("ads reward") for l in lines[again:]), 40); say(last("ads reward"))
     if "조금 더" in places():
         press("조금 더"); until("the ad", lambda: last("ads reward shown") or last("ads reward closed"), 20); say("an ad is up"); time.sleep(4); shot("ad")
         end = time.time() + 75
@@ -132,9 +135,9 @@ def game():
         if last("ads reward closed").endswith("true"): screen("PLAY NONE", 15); until("some more time", lambda: run()["phase"] == "OPEN", 30); shot("revived"); idle(); screen("PLAY RESULT", 40)
         else: screen("PLAY LOST", 15); press("끝내기")
     else: press("끝내기")
-    screen("PLAY RESULT", 40); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("2;") and int(save.split(";")[1]) > 0, save
+    screen("PLAY RESULT", 40); time.sleep(1.2); shot("result"); save = kept("save"); say(f"kept: {save}"); assert not kept("run"), kept("run"); assert save and save.startswith("2;") and int(save.split(";")[1]) > 0, save
     press("다시 하기"); screen("PLAY NONE", 20); press("멈춤"); screen("PLAY PAUSE"); press("처음 화면으로"); screen("TITLE NONE"); assert "이어 하기" in places(), places(); shot("going"); press("이어 하기"); screen("PLAY NONE")
-    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
+    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); until("the run to be offered", lambda: "이어 하기" in places(), 8); assert kept("save") == save, (kept("save"), save); say("a run left, gone on with, and the record after a restart are right")
     if (c := crashed()): fail(c[0])
     sh(f"am force-stop {PKG}")
 

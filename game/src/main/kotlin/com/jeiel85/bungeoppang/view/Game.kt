@@ -58,6 +58,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private var asked = 0
     private var still = 0f
     private var placed = ""
+    /** The line of the run that was last written down. */
+    private var put = ""
     private var told = ""
     /** Pictures still to be got ready while the studio's mark is up, so that nothing stutters later. */
     internal val waiting = ArrayDeque(listOf("title", "logo", "bar", "slab", "band", "mould", "tray", "coin", "clock", "hook") + List(5) { "fish$it" } + List(Filling.entries.size) { "fill$it" } + List(4) { "land$it" } + Guest.entries.flatMap { listOf("guest${it.ordinal}", "guest${it.ordinal}h", "guest${it.ordinal}a") } + List(Knack.entries.size) { "knack$it" } + List(Gear.entries.size) { "gear$it" } + List(Cart.entries.size) { "cart$it" })
@@ -65,7 +67,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     override fun create() {
         kit = Kit(); ears = Ears(host); ui = Ui(kit, ears); save = Save(host.read("save"))
         ears.sounds = host.read("sound") != "off"; ears.music = host.read("music") != "off"; ears.shakes = host.read("feel") != "off"
-        fit(); Gdx.input.setCatchKey(Input.Keys.BACK, true)
+        fit(); recall(); Gdx.input.setCatchKey(Input.Keys.BACK, true)
         Gdx.input.inputProcessor = object : InputAdapter() {
             private val v = Vector3(); private val onStall = BooleanArray(8)
             private fun at(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return ui.cam.unproject(v) }
@@ -88,6 +90,12 @@ class Game(private val host: Host) : ApplicationAdapter() {
     override fun resize(width: Int, height: Int) = fit()
     override fun pause() { stall?.cancel(); if (place == Place.PLAY && (over == Over.NONE || over == Over.LEARN)) show(Over.PAUSE); keep() }
     private fun keep() { host.write("save", save.line) }
+    /** Writes down the run that is going on, as it was when this evening began or ended: when the system closes the game, it goes on from there. (Nothing once its result has been shown.) */
+    private fun jot() { val s = stall; put = s?.run?.mark ?: ""; host.write("run", if (s == null || over == Over.RESULT) "" else "$put|${if (revived) 1 else 0}|${s.met.joinToString(",")}") }
+    private fun recall() {
+        val p = host.read("run").split("|"); if (p.size != 3) return; val run = Run.read(p[0]) ?: return; val met = p[2].split(",").map { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return }; if (met.size != Guest.entries.size) return
+        stall = Stall(kit, ui, ears, run).also { it.taught = save.runs > 1; met.forEachIndexed { i, n -> it.met[i] = n } }; revived = p[1] == "1"; put = run.mark
+    }
     private fun go(to: Place) { place = to; since = 0f; show(Over.NONE) }
     fun show(o: Over) { over = o; opened = 0f }
     /** Back to playing: to learning, if that is what comes. */
@@ -121,7 +129,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         Gdx.gl.glClearColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, 1f); Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         ui.begin(dt); kit.batch.begin()
         if (place == Place.PLAY && b != null) {
-            if (over == Over.NONE || over == Over.LOST || over == Over.LEARN) b.step(dt)
+            if (over == Over.NONE || over == Over.LOST || over == Over.LEARN) b.step(dt); if (b.run.mark !== put) jot()
             b.bare = over == Over.LEARN; b.draw()
             if (over == Over.NONE && b.done > 1.5f) { if (!b.run.lost) { if (counted != b.run.night) { counted = b.run.night; fresh = false; offers = b.run.offers() }; show(Over.LEARN) } else if (revived) finish() else show(Over.LOST) }
         }
@@ -135,7 +143,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         if (host.heard) b?.let { q -> val r = q.run; val how = "run ${r.night} ${r.phase} goal ${r.goal} earned ${r.earned} chain ${r.chain} tray ${r.tray.size} filling ${r.filling.ordinal} ${q.where}"; if (how != told) { told = how; host.tell(how) } }
         if (host.heard) { val spots = ui.places; if (spots != placed) { placed = spots; host.tell("places $spots") } }
     }
-    private fun finish() { val s = stall!!; val r = s.run; val won = r.night - 1; for (g in Guest.entries) { if (save.guests[g.ordinal] == 0 && s.met[g.ordinal] > 0) news += g; repeat(s.met[g.ordinal]) { save.met(g) } }; earned = Rules.coins(won, r.score, save[Gear.PURSE]); save.earn(earned); beat = save.note(r.score, won); shownCoins = 0f; host.trade.finished(); keep(); show(Over.RESULT); ears.sound("over") }
+    private fun finish() { val s = stall!!; val r = s.run; val won = r.night - 1; for (g in Guest.entries) { if (save.guests[g.ordinal] == 0 && s.met[g.ordinal] > 0) news += g; repeat(s.met[g.ordinal]) { save.met(g) } }; earned = Rules.coins(won, r.score, save[Gear.PURSE]); save.earn(earned); beat = save.note(r.score, won); shownCoins = 0f; host.trade.finished(); keep(); show(Over.RESULT); jot(); ears.sound("over") }
     /** What an ad gives; whoever bought the ads off gets it at once. */
     /** An ad was asked for: until the answer comes nothing can be pressed (for some seconds at most), and it counts once, on the screen that asked. */
     private fun answer(then: (Boolean) -> Unit): (Boolean) -> Unit { val mine = ++asked; val from = place to over; still = 6f; return { if (mine == asked) { asked++; still = 0f; if (from == place to over) then(it) } } }
@@ -161,7 +169,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         kit.batch.setColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, .9f); kit.batch.draw(kit.fade, 0f, 7.4f, ui.w, -7.4f)
         val c = if (broad) ui.w * .72f else ui.w / 2; val drop = Interpolation.bounceOut.apply(min(1f, since / .7f)); val y = ui.high - 2.3f
         ui.fit("logo", ui.w / 2, y + (1 - drop) * 6f, 9f, 4.3f)
-        val b = ui.low + .3f; val going = stall != null && !stall!!.run.lost
+        val b = ui.low + .3f; val going = stall != null
         if (going) { val q = stall!!.run; ui.button("이어 하기", "이어 하기", c, b + 3.75f, 6.4f, 1.55f, small = "${q.night}번째 저녁") { go(Place.PLAY); onward() }; ui.button("새로 하기", "새로 하기", c, b + 5.35f, 4.4f, 1.05f, Ink.BLUE) { start() } }
         else ui.button("게임 시작", "게임 시작", c, b + 3.75f, 6.4f, 1.65f, small = if (save.runs > 0) "최고 %,d점 · ${save.nights}저녁".format(save.best) else "") { start() }
         ui.button("가게", "가게", c - 1.68f, b + 2.1f, 3.2f, 1.25f, Ink.GREEN, icon = "coin") { page = 0; show(Over.SHOP) }
@@ -201,7 +209,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private fun lost() {
         ui.cover(min(.6f, opened * 3f)); val r = stall!!.run; val c = ui.w / 2; val m = ui.h / 2; ui.panel(c, m, 7.8f, 9.2f); ui.title("${r.goal - r.earned}원이 모자랐어요", c, m + 3.4f, .74f, Ink.DARK, within = 7f)
         ui.fit("guest7a", c, m + 1.2f + sin(opened * 5f) * .08f, 3.4f, 3.2f); ui.words("${r.night}번째 저녁 · ${r.earned} / ${r.goal}원", c, m - .95f, .42f, Ink.CARD)
-        ui.button("조금 더", "${Rules.MORE.toInt()}초 더 장사하기", c, m - 2.2f, 6.6f, 1.6f, small = gift("광고 없이", "광고 보기"), on = gifts) { reward { revived = true; r.revive(); stall!!.again(); show(Over.NONE) } }
+        ui.button("조금 더", "${Rules.MORE.toInt()}초 더 장사하기", c, m - 2.2f, 6.6f, 1.6f, small = gift("광고 없이", "광고 보기"), on = gifts) { reward { revived = true; r.revive(); stall!!.again(); show(Over.NONE); jot() } }
         ui.link("끝내기", "끝내기", c, m - 3.75f, .46f, Ink.DARK) { finish() }
     }
 
@@ -253,7 +261,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     }
     private fun wipe() {
         ui.cover(1f); cover("land0", .28f); val c = ui.w / 2; val m = ui.h / 2; ui.panel(c, m, 8f, 6.4f); ui.title("기록을 지울까요?", c, m + 2f, .66f, Ink.DARK); ui.words("기록, 동전, 가게에서 산 것이 모두 처음으로 돌아가요", c, m + 1.15f, .36f, Ink.BLUE, within = 7f)
-        ui.button("지우기", "지우기", c, m - .1f, 5.6f, 1.25f) { save.wipe(); stall = null; keep(); show(Over.SETTINGS) }; ui.button("그만두기", "그만두기", c, m - 1.7f, 5.6f, 1.25f, Ink.BLUE) { show(Over.SETTINGS) }
+        ui.button("지우기", "지우기", c, m - .1f, 5.6f, 1.25f) { save.wipe(); stall = null; keep(); jot(); show(Over.SETTINGS) }; ui.button("그만두기", "그만두기", c, m - 1.7f, 5.6f, 1.25f, Ink.BLUE) { show(Over.SETTINGS) }
     }
     private fun how() {
         val top = page("놀이 방법"); val c = ui.w / 2; val rows = listOf(

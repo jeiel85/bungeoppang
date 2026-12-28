@@ -23,4 +23,22 @@ class SaveTest {
     @Test fun `wiping leaves the beginning`() { val s = Save(); s.earn(999); s.buy(Gear.PURSE); s.buy(Cart.TENT); s.met(Guest.KID); s.note(7, 1); s.wipe(); assertEquals(Save().line, s.line) }
     @Test fun `everything has words of its own`() { for (said in listOf(Filling.entries.map { Words.name(it) }, Guest.entries.map { Words.name(it) }, Guest.entries.map { Words.trait(it) }, Night.entries.map { Words.name(it) }, Night.entries.map { Words.effect(it) }, Knack.entries.map { Words.name(it) }, Knack.entries.map { Words.effect(it) }, Gear.entries.map { Words.name(it) }, Gear.entries.map { Words.effect(it, 1) }, Cart.entries.map { Words.name(it) }, Cart.entries.map { Words.effect(it) })) { assertEquals(said.size, said.toSet().size); assertTrue(said.none { it.isBlank() }) } }
     @Test fun `no ad before the second run is over nor soon after another`() { val b = Breaks(); assertFalse(b.due(1000)); b.finished(); assertFalse(b.due(1000)); b.finished(); assertTrue(b.due(1000)); b.shown(1000); assertFalse(b.due(1179)); assertTrue(b.due(1180)) }
+    @Test fun `a run goes on from where its evening began or ended`() {
+        var won = 0; var lost = 0
+        for (seed in 1..12) {
+            val r = Run(seed, IntArray(Gear.entries.size) { seed % 3 }, Cart.entries[seed % Cart.entries.size]); val hand = Baker(Bot.SKILLED, seed); var seen = ""; var t = 0f
+            fun same() { val q = Run.read(r.mark)!!; assertEquals(r.mark, q.mark); assertEquals(r.night, q.night); assertEquals(r.kind, q.kind); assertEquals(r.goal, q.goal); assertEquals(r.score, q.score); assertEquals(r.moulds.size, q.moulds.size); assertEquals(r.side, q.side, 0f); assertEquals(r.coal, q.coal, 0f); assertEquals(if (r.phase == Phase.OPEN) Phase.READY else r.phase, q.phase); for (k in Knack.entries) assertEquals(r[k], q[k]); assertEquals(q.offers(), Run.read(r.mark)!!.offers()) }
+            while (r.night < 9 && !r.lost && t < 900f) { if (r.mark != seen) { seen = r.mark; same() }; if (r.phase == Phase.WON) { won++; same(); r.offers().firstOrNull()?.let(r::add); r.next() } else { hand.step(r, .05f); r.step(.05f); t += .05f }; r.events.clear() }
+            if (r.lost) { lost++; same(); val q = Run.read(r.mark)!!; q.revive(); assertEquals(Phase.OPEN, q.phase); assertEquals(r.earned, q.earned) }
+            // What was read plays on to its end like any other.
+            val q = Run.read(Run(seed).mark)!!; val other = Baker(Bot.CASUAL, seed); var s = 0f; while (q.phase == Phase.READY || q.phase == Phase.OPEN) { other.step(q, .05f); q.step(.05f); s += .05f; q.events.clear(); assertTrue(s < 300f) }
+        }
+        assertTrue("won $won", won > 12); assertTrue("lost $lost", lost > 0)
+    }
+    @Test fun `a gift at the start is kept too`() { val r = Run(4); val k = r.offers().first(); r.add(k); assertEquals(1, Run.read(r.mark)!![k]) }
+    @Test fun `a line of a run that makes no sense is not believed`() {
+        val good = Run(7).mark; assertNotNull(Run.read(good)); val p = good.split(";")
+        fun with(i: Int, v: String) = p.toMutableList().also { it[i] = v }.joinToString(";")
+        for (bad in listOf("", "x", "$good;1", with(0, "2"), with(1, "-4"), with(2, "0"), with(2, "x"), with(3, "77"), with(4, "3"), with(6, "-1"), with(11, "99"), with(12, "0,0"), with(12, p[12].replaceFirst("0", "99")), with(13, p[13].replaceFirst("0", "-1")), with(13, p[13] + ",0"))) assertNull(bad, Run.read(bad))
+    }
 }

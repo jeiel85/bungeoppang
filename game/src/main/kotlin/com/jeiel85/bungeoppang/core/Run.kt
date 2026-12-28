@@ -40,7 +40,7 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
     val events = ArrayList<Event>()
     private val knacks = IntArray(Knack.entries.size)
     operator fun get(k: Knack) = knacks[k.ordinal]
-    fun add(k: Knack) { if (this[k] < k.most) knacks[k.ordinal]++; fit() }
+    fun add(k: Knack) { if (this[k] < k.most) knacks[k.ordinal]++; fit(); if (phase == Phase.READY) note() }
     var night = 0; private set
     var kind = Night.PLAIN; private set
     var phase = Phase.READY; private set
@@ -73,10 +73,14 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
     /** How dear everything is now. */
     val times get() = 1 + min(chain, Rules.MOST_CHAIN) * Rules.CHAIN * (1 + .3f * this[Knack.RHYTHM])
 
+    /** The run as one line, written where an evening begins and where it ends. It is what is left of it when the system closes the game: `1;seed;evening;what is special about it;0 begun, 1 won, 2 lost;earned;score;longest chain;baked;golden;served;cart;gear,…;knacks,…`. */
+    var mark = ""; private set
+    private fun note() { mark = listOf(1, seed, night, kind.ordinal, if (phase == Phase.WON) 1 else if (phase == Phase.LOST) 2 else 0, earned, score, bestChain, baked, golden, served, cart.ordinal, gear.joinToString(","), knacks.joinToString(",")).joinToString(";") }
+
     init { cart.knack?.let(::add); next() }
     private fun fit() { val n = Rules.COLUMNS * min(Rules.MOST_ROWS, Rules.ROWS + this[Knack.ROW]); while (moulds.size < n) moulds += Mould() }
     fun next() {
-        night++; fit(); kind = if (night < 3 || night % 2 == 0) Night.PLAIN else Night.entries.drop(1).filter { it != Night.CATS || night > 3 }.random(rng); phase = Phase.READY; wait = 2.4f; rest = Rules.LONG + 3f * g(Gear.LAMP); next = .2f; earned = 0; enough = false; slips = this[Knack.GLOVE]; chain = 0; tray.clear(); places.fill(null); moulds.forEach { it.filling = null; it.time = 0f; it.second = false }; if (filling !in fillings) filling = Filling.BEAN
+        night++; fit(); kind = if (night < 3 || night % 2 == 0) Night.PLAIN else Night.entries.drop(1).filter { it != Night.CATS || night > 3 }.random(rng); phase = Phase.READY; wait = 2.4f; rest = Rules.LONG + 3f * g(Gear.LAMP); next = .2f; earned = 0; enough = false; slips = this[Knack.GLOVE]; chain = 0; tray.clear(); places.fill(null); moulds.forEach { it.filling = null; it.time = 0f; it.second = false }; if (filling !in fillings) filling = Filling.BEAN; note()
     }
     /** The fillings to pour from now on. */
     fun pick(f: Filling) { if (f in fillings) filling = f }
@@ -92,7 +96,7 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
             if (b.left <= 0f) { places[k] = null; events += Event.Left(k, b.guest) } }
         give(); if (rest <= 0f) close()
     }
-    private fun close() { rest = 0f; if (earned >= goal) { phase = Phase.WON; val more = (earned - goal) / 4; score += more; events += Event.Won(more) } else { phase = Phase.LOST; events += Event.Lost() } }
+    private fun close() { rest = 0f; if (earned >= goal) { phase = Phase.WON; val more = (earned - goal) / 4; score += more; events += Event.Won(more) } else { phase = Phase.LOST; events += Event.Lost() }; note() }
     private fun come(k: Int) {
         val all = Guest.entries.filter { it.from <= night && !(it == Guest.CAT && places.any { p -> p?.guest == Guest.CAT }) }
         val g = when (kind) { Night.SCHOOL -> if (rng.nextInt(4) > 0) listOf(Guest.STUDENT, Guest.KID).random(rng) else all.random(rng); Night.FAIR -> if (rng.nextInt(2) == 0) listOf(Guest.COUPLE, Guest.CRITIC).random(rng) else all.random(rng); Night.CATS -> if (rng.nextInt(3) == 0 && Guest.CAT in all) Guest.CAT else all.random(rng); else -> all.filter { it != Guest.CAT || rng.nextInt(2) == 0 }.random(rng) }
@@ -137,4 +141,20 @@ class Run(val seed: Int, private val gear: IntArray = IntArray(Gear.entries.size
     fun revive() { check(lost); rest = Rules.MORE; phase = Phase.OPEN; next = 0f }
     /** (For tests and pictures.) */
     fun skip(to: Int) { night = to - 1; next() }
+
+    companion object {
+        /** The run that wrote this line, standing where it stood then: an evening from its beginning, or at its end. Null where the line makes no sense. */
+        fun read(line: String): Run? {
+            val p = line.split(";"); if (p.size != 14 || p[0] != "1") return null
+            val n = p.subList(1, 12).map { it.toIntOrNull()?.takeIf { v -> v >= 0 } ?: return null }
+            fun numbers(s: String, most: List<Int>) = s.split(",").map { it.toIntOrNull() ?: -1 }.takeIf { it.size == most.size && it.indices.all { i -> it[i] in 0..most[i] } }
+            val gear = numbers(p[12], Gear.entries.map { it.most }) ?: return null; val knacks = numbers(p[13], Knack.entries.map { it.most }) ?: return null
+            val kind = Night.entries.getOrNull(n[2]) ?: return null; val cart = Cart.entries.getOrNull(n[10]) ?: return null; if (n[1] !in 1..9999 || n[3] > 2) return null
+            // (The same dice every time it is read: closing the game brings no other guests and no other knacks to choose from.)
+            val r = Run(n[0], gear.toIntArray(), cart, Random(n[0] * 31 + n[1])); knacks.forEachIndexed { i, v -> r.knacks[i] = v }; r.night = n[1] - 1; r.next(); r.kind = kind
+            r.score = n[5]; r.bestChain = n[6]; r.baked = n[7]; r.golden = n[8]; r.served = n[9]
+            if (n[3] > 0) { r.phase = if (n[3] == 1) Phase.WON else Phase.LOST; r.earned = n[4]; r.enough = n[3] == 1; r.rest = 0f }
+            r.note(); return r
+        }
+    }
 }

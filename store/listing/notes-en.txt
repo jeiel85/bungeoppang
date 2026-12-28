@@ -1,3 +1,2 @@
-Fixed: when you swept over the moulds quickly, the last one could stay empty. Now every mould up to where you lift your finger is filled.
-Scores and call-outs have a dark edge, so they can be read on any background.
-The streak call-out no longer covers the baking gauge.
+Your run is now kept. If the game is closed while you take a call or use another app, "이어 하기" (Continue) on the title takes you back to the beginning of that evening, with your score and everything you learned.
+Also fixed: a quick sweep over the moulds could leave the last one empty.
