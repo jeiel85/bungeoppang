@@ -57,6 +57,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private var said = ""
     private var asked = 0
     private var still = 0f
+    /** For so long a screen that came up by itself takes no touches: a finger still busy with the game would press what it never saw. */
+    private var calm = 0f
     private var placed = ""
     /** The line of the run that was last written down. */
     private var put = ""
@@ -73,7 +75,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             private fun at(x: Int, y: Int): Vector3 { v.set(x.toFloat(), y.toFloat(), 0f); return ui.cam.unproject(v) }
             /** (Every finger may bake; the first alone presses buttons, but the bowls answer to any.) */
             override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
-                host.tell("touch $x,$y"); if (still > 0f) return true
+                host.tell("touch $x,$y"); if (still > 0f || calm > 0f) return true
                 if (pointer !in onStall.indices) return true; if (place == Place.LOGO) { if (pointer == 0 && waiting.isEmpty()) go(Place.TITLE); return true }
                 val p = at(x, y); val playing = place == Place.PLAY && over == Over.NONE; onStall[pointer] = false
                 if (playing && ui.at(p.x, p.y).startsWith("속 ")) { ui.tap(ui.at(p.x, p.y)); return true }
@@ -97,7 +99,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         stall = Stall(kit, ui, ears, run).also { it.taught = save.runs > 1; met.forEachIndexed { i, n -> it.met[i] = n } }; revived = p[1] == "1"; put = run.mark
     }
     private fun go(to: Place) { place = to; since = 0f; show(Over.NONE) }
-    fun show(o: Over) { over = o; opened = 0f }
+    fun show(o: Over) { calm = if (place == Place.PLAY && over == Over.NONE && o != Over.NONE && o != Over.PAUSE) .45f else 0f; over = o; opened = 0f }
     /** Back to playing: to learning, if that is what comes. */
     private fun onward() = show(if (stall?.run?.phase == Phase.WON && counted == stall?.run?.night) Over.LEARN else Over.NONE)
     /** The back key: closes what is open, stops the game, and from the title leaves. */
@@ -123,7 +125,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
 
     override fun render() {
         val dt = if (tick > 0f) tick else Gdx.graphics.deltaTime.coerceAtMost(1f / 20)
-        since += dt; opened += dt; if (still > 0f) still -= dt; if (place != Place.PLAY) kit.ahead(if (place == Place.LOGO) 20 else 6)
+        since += dt; opened += dt; if (still > 0f) still -= dt; if (calm > 0f) calm -= if (tick > 0f) tick else Gdx.graphics.deltaTime; if (place != Place.PLAY) kit.ahead(if (place == Place.LOGO) 20 else 6)
         val b = stall
         ears.play(when { place == Place.LOGO -> ""; place == Place.PLAY && over != Over.RESULT -> "stall"; else -> "alley" }, dt, over == Over.PAUSE || over == Over.LOST)
         Gdx.gl.glClearColor(Ink.NIGHT.r, Ink.NIGHT.g, Ink.NIGHT.b, 1f); Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
