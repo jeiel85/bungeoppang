@@ -1,2 +1,3 @@
-Scores and call-outs now have a dark edge, so they can be read on any background.
-The streak call-out no longer covers the baking gauge, and call-outs no longer overlap.
+Fixed: when you swept over the moulds quickly, the last one could stay empty. Now every mould up to where you lift your finger is filled.
+Scores and call-outs have a dark edge, so they can be read on any background.
+The streak call-out no longer covers the baking gauge.

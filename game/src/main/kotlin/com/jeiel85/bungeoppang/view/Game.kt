@@ -78,7 +78,8 @@ class Game(private val host: Host) : ApplicationAdapter() {
                 if (pointer == 0 && ui.down(p.x, p.y)) return true; if (playing) { onStall[pointer] = true; stall?.down(pointer, p.x, p.y) }; return true
             }
             override fun touchDragged(x: Int, y: Int, pointer: Int): Boolean { if (pointer in onStall.indices && onStall[pointer]) at(x, y).let { stall?.drag(pointer, it.x, it.y) }; return true }
-            override fun touchUp(x: Int, y: Int, pointer: Int, button: Int): Boolean { if (pointer !in onStall.indices) return true; if (onStall[pointer]) stall?.up(pointer) else if (pointer == 0) at(x, y).let { ui.up(it.x, it.y) }; onStall[pointer] = false; return true }
+            // (The way to where the finger is lifted counts too: on a slow phone a quick sweep over three moulds may be told of only up to the second.)
+            override fun touchUp(x: Int, y: Int, pointer: Int, button: Int): Boolean { if (pointer !in onStall.indices) return true; if (onStall[pointer]) { at(x, y).let { stall?.drag(pointer, it.x, it.y) }; stall?.up(pointer) } else if (pointer == 0) at(x, y).let { ui.up(it.x, it.y) }; onStall[pointer] = false; return true }
             override fun touchCancelled(x: Int, y: Int, pointer: Int, button: Int): Boolean { stall?.cancel(); onStall.fill(false); return true }
             override fun keyDown(key: Int): Boolean { if (key == Input.Keys.BACK || key == Input.Keys.ESCAPE) { if (still <= 0f) back(); return true }; return false }
         }
