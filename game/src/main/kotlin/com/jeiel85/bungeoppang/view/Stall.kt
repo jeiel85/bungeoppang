@@ -104,7 +104,7 @@ class Stall(private val kit: Kit, private val ui: Ui, private val feel: Feel, va
             is Event.Scraped -> { feel.sound("scrape"); feel.knock(40, .5f); bits.splinters(mx(e.at), my(e.at), 14, 7f, Ink.NIGHT, 1.6f); pop[e.at] = .6f }
             is Event.Dough -> { feel.sound("dough", .5f); pop[e.at] = .4f; bits.word("아직", mx(e.at), my(e.at) + .8f, .42f, Ink.CREAM, .5f) }
             is Event.Full -> { feel.sound("full"); trayPop = 1f; say("식힘망이 가득해요", Ink.DARK, .8f) }
-            is Event.Slipped -> { if (e.saved) bits.word("한 번 봐줌", mx(e.at), my(e.at) + 1f, .5f, Ink.GOLD, .8f) else if (e.lost >= 5) { feel.sound("slip"); bits.word("연속 ${e.lost} 끊김", mx(e.at), my(e.at) + 1f, .5f, Ink.ASH, .9f) } }
+            is Event.Slipped -> { if (e.saved) bits.word("한 번 봐줌", mx(e.at), my(e.at) + 1f, .5f, Ink.GOLD, .8f) else if (e.lost >= 5) { feel.sound("slip"); bits.word("연속 ${e.lost} 끊김", mx(e.at), my(e.at) + .2f, .5f, Ink.ASH, .9f) } }
             is Event.Coal -> { feel.sound("coal"); shake = max(shake, .35f); feel.knock(70, .6f); repeat(10) { bits.steam(mx(e.at) + (dice.nextFloat() - .5f) * 1.6f, my(e.at) + .2f, SMOKE, 1.2f) } }
             is Event.Came -> { came[e.place] = 0f; feel.sound(if (e.guest == Guest.CAT) "meow" else "came", .6f, .9f + .1f * e.place) }
             is Event.Paid -> { met[e.guest.ordinal]++; gone += Gone(e.guest, e.place, "h"); gotPop = 1f; val x = px(e.place); val y = floorY + tall * .75f; feel.sound("paid", .9f, min(1.5f, .9f + .012f * run.chain)); feel.knock(26, .5f); bits.coins(x, floorY + .6f, min(14, 3 + (e.coins + e.tip) / 12)); bits.word("+${e.coins + e.tip}", x, y, .7f + min(.4f, (e.coins + e.tip) / 400f), Ink.GOLD, 1f); if (e.tip > e.coins / 3) { feel.sound("tip", .7f); bits.word(if (e.guest == Guest.CRITIC) "완벽해!" else "빨라서 덤 ${e.tip}", x, y + .9f, .44f, Ink.PAPER, 1f) }; if (e.coins + e.tip > 120) { shake = max(shake, .4f); stop = .04f; bits.strips(x, y, 16, .8f, 8f) } }
@@ -117,7 +117,7 @@ class Stall(private val kit: Kit, private val ui: Ui, private val feel: Feel, va
         }
     }
     private fun good(i: Int, b: Bake, chain: Int, sound: String) {
-        val x = mx(i); val y = my(i); if (b == Bake.GOLDEN) { chainPop = 1f; feel.sound(sound, .9f, min(1.8f, .85f + .035f * min(chain, 26))); feel.knock(16, .45f); bits.dust(x, y, 5, 3.4f, Ink.GOLD, 1f); shake = max(shake, .10f); if (chain % 10 == 0) { feel.sound("tip"); bits.word("$chain 연속!", x, y + 1.1f, .62f + .01f * min(chain, 40), Ink.GOLD, .9f); shake = max(shake, .3f); bits.strips(x, y, 12, .8f, 7f) } }
+        val x = mx(i); val y = my(i); if (b == Bake.GOLDEN) { chainPop = 1f; feel.sound(sound, .9f, min(1.8f, .85f + .035f * min(chain, 26))); feel.knock(16, .45f); bits.dust(x, y, 5, 3.4f, Ink.GOLD, 1f); shake = max(shake, .10f); if (chain % 10 == 0) { feel.sound("tip"); bits.word("$chain 연속!", x, y + .25f, .62f + .01f * min(chain, 40), Ink.GOLD, .9f); shake = max(shake, .3f); bits.strips(x, y, 12, .8f, 7f) } }
         else { feel.sound(sound, .6f, .6f); bits.word(if (b == Bake.PALE) "덜 익음" else "좀 탔어요", x, y + .9f, .44f, if (b == Bake.PALE) Ink.CREAM else Ink.ASH, .7f) }
     }
 

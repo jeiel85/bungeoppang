@@ -1,6 +1,2 @@
-First closed test.
-- Sweep a finger over six moulds to pour, turn and take out fish-shaped bread
-- A longer run of golden ones is worth more
-- 8 guests, 6 kinds of evenings, 12 knacks
-- 5 tools and 6 carts
-- Watch an ad to keep the stall open for 20 more seconds
+Scores and call-outs now have a dark edge, so they can be read on any background.
+The streak call-out no longer covers the baking gauge, and call-outs no longer overlap.
